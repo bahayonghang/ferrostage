@@ -219,6 +219,7 @@ pub(crate) struct Presenter {
     aux_outline_anchors: Vec<gpui::ScrollAnchor>,
     aux_outline_scroll: gpui::ScrollHandle,
     had_aux_current_outline: Option<usize>,
+    had_aux_outline_focus: Option<usize>,
     had_browser_view: Option<crate::workbench::BrowserView>,
     had_outline_focus: Option<usize>,
     progress_focus: FocusHandle,
@@ -399,6 +400,15 @@ impl Presenter {
                     .get(index)
                     .map(|entry| entry.id)
             })
+    }
+    #[cfg(all(test, feature = "test-support"))]
+    pub(crate) fn focus_aux_outline_row(
+        &self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut gpui::App,
+    ) {
+        window.focus(&self.aux_outline_focus[index], cx);
     }
     #[cfg(all(test, feature = "test-support"))]
     pub(crate) fn font_picker_focused(&self, window: &Window) -> bool {
@@ -630,6 +640,7 @@ impl Presenter {
             aux_outline_anchors: Vec::new(),
             aux_outline_scroll: gpui::ScrollHandle::new(),
             had_aux_current_outline: None,
+            had_aux_outline_focus: None,
             had_browser_view: None,
             had_outline_focus: None,
             progress_focus,
@@ -1423,6 +1434,7 @@ impl Render for Presenter {
             }
         } else if self.data.workbench.auxiliary_view != crate::workbench::AuxiliaryView::Directory {
             self.had_aux_current_outline = None;
+            self.had_aux_outline_focus = None;
         }
         if browser_id != self.had_browser {
             // Thumbnail indexes acquire a new page meaning across browser identities.
@@ -1589,6 +1601,22 @@ impl Render for Presenter {
             self.had_outline_focus = outline_focus;
             if let Some(index) = outline_focus {
                 self.browser_outline_anchors[index].scroll_to(window, cx);
+            }
+        }
+        let aux_outline_focus =
+            if self.data.workbench.auxiliary_view == crate::workbench::AuxiliaryView::Directory {
+                self.aux_outline_focus
+                    .iter()
+                    .position(|focus| focus.is_focused(window))
+            } else {
+                None
+            };
+        if aux_outline_focus != self.had_aux_outline_focus {
+            self.had_aux_outline_focus = aux_outline_focus;
+            if let Some(index) = aux_outline_focus
+                && let Some(anchor) = self.aux_outline_anchors.get(index)
+            {
+                anchor.scroll_to(window, cx);
             }
         }
         let focused_tile = browser_id.and_then(|_| {

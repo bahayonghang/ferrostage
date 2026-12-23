@@ -922,3 +922,57 @@ fn previews_narrow_viewport_stacks_cleanly_without_overflow_and_keeps_session_sp
         assert!(!s.settings.dirty);
     });
 }
+
+#[gpui::test]
+fn previews_auxiliary_outline_focus_scrolls_offscreen_row_into_view(cx: &mut TestAppContext) {
+    let (shell, handle) = workbench_fixture(cx);
+    let outline = ferrostage_pdf::PdfOutline {
+        entries: (0..18)
+            .map(|i| ferrostage_pdf::PdfOutlineEntry {
+                id: i,
+                parent: None,
+                depth: 1,
+                title: Some(format!("Section {}", i + 1)),
+                page: Some(PhysicalPage(i)),
+                issue: None,
+            })
+            .collect(),
+        partial: false,
+    };
+    load_notes_free(&shell, handle, 18, (640., 360.), outline, false, cx);
+    cx.test_window(handle)
+        .simulate_resize(size(px(1200.), px(720.)));
+    redraw(handle, cx);
+
+    let (list_before, last_before) = {
+        let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+        (
+            visual.debug_bounds("aux-outline-list").unwrap(),
+            visual.debug_bounds("aux-outline-17").unwrap(),
+        )
+    };
+    assert!(
+        last_before.bottom() > list_before.bottom(),
+        "precondition: final outline row must begin below the scroll viewport ({last_before:?} vs {list_before:?})"
+    );
+
+    handle
+        .downcast::<Presenter>()
+        .unwrap()
+        .update(cx, |presenter, window, cx| {
+            presenter.focus_aux_outline_row(17, window, cx);
+        })
+        .unwrap();
+    redraw(handle, cx);
+    cx.test_window(handle).simulate_scheduled_frame();
+    redraw(handle, cx);
+
+    let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+    let list_after = visual.debug_bounds("aux-outline-list").unwrap();
+    let last_after = visual.debug_bounds("aux-outline-17").unwrap();
+    assert!(
+        last_after.top() >= list_after.top() - px(1.)
+            && last_after.bottom() <= list_after.bottom() + px(1.),
+        "focusing an off-screen auxiliary outline row must scroll it into view ({last_after:?} vs {list_after:?})"
+    );
+}

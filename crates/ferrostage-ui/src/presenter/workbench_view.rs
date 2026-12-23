@@ -1606,7 +1606,7 @@ impl Presenter {
             div()
                 .id(SharedString::from(format!("{id}-face")))
                 .px(px(theme::SPACE_SM))
-                .py(px(2.))
+                .py(px(theme::SPACE_XS))
                 .min_h(px(24.))
                 .flex()
                 .items_center()
@@ -1674,12 +1674,14 @@ impl Presenter {
                     .debug_selector(|| "aux-mode-switch".into())
                     .aria_label(l.text("wb-aux-mode-label"))
                     .flex_shrink_0()
-                    .p(px(2.))
-                    .rounded(px(theme::CONTROL_RADIUS))
+                    .p(px(theme::SPACE_XS))
+                    .rounded(px(theme::PANEL_RADIUS))
+                    .border_1()
+                    .border_color(self.material.hairline_color(p))
                     .bg(self.material.control_bg(p))
                     .flex()
                     .items_center()
-                    .gap(px(2.))
+                    .gap(px(theme::SPACE_XS))
                     .child(self.auxiliary_mode_button(
                         "aux-mode-directory",
                         "wb-aux-mode-directory",
@@ -1711,7 +1713,7 @@ impl Presenter {
                     .resolve(p.sheet_solid, self.material.is_glass())
                     .color();
                 let generation = self.data.workbench.generation;
-                let mut rows = div().w_full().flex().flex_col().gap(px(2.));
+                let mut rows = div().w_full().flex().flex_col().gap(px(theme::SPACE_XS));
                 for (index, entry) in self.data.workbench.outline.iter().enumerate() {
                     let title = entry.title.clone().unwrap_or_else(|| {
                         l.format(
@@ -1781,9 +1783,13 @@ impl Presenter {
                         .min_w_0()
                         .min_h(px(32.))
                         .relative()
-                        .pl(px(if entry.depth == 2 { 20. } else { 10. }))
+                        .pl(px(if entry.depth == 2 {
+                            theme::SPACE_XL
+                        } else {
+                            theme::SPACE_MD
+                        }))
                         .pr(px(theme::SPACE_SM))
-                        .py(px(6.))
+                        .py(px(theme::SPACE_XS))
                         .flex()
                         .items_center()
                         .gap(px(theme::SPACE_SM))
@@ -1808,9 +1814,9 @@ impl Presenter {
                                         format!("aux-outline-active-{}", entry.id)
                                     })
                                     .absolute()
-                                    .left(px(2.))
-                                    .top(px(6.))
-                                    .bottom(px(6.))
+                                    .left(px(theme::SPACE_XS))
+                                    .top(px(theme::SPACE_XS))
+                                    .bottom(px(theme::SPACE_XS))
                                     .w(px(3.))
                                     .rounded_full()
                                     .bg(rgb(p.accent)),
@@ -1822,7 +1828,7 @@ impl Presenter {
                                 .flex_1()
                                 .flex()
                                 .flex_col()
-                                .gap(px(2.))
+                                .gap(px(theme::SPACE_XS))
                                 .child(
                                     div()
                                         .id(SharedString::from(format!(
