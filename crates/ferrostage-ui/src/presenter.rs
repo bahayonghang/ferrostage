@@ -2,7 +2,7 @@ mod crop;
 mod font_search;
 mod home_view;
 pub(crate) mod layout_navigation;
-mod material;
+pub(crate) mod material;
 mod number_input;
 mod page_browser;
 mod projection_status;
@@ -29,7 +29,9 @@ pub(crate) use workbench_view::TimerPhase;
 pub(crate) struct PresenterData {
     locale: crate::locale::Locale,
     theme: ferrostage_settings::Theme,
-    glass_effect: bool,
+    backdrop: ferrostage_settings::Backdrop,
+    #[cfg(all(test, feature = "test-support"))]
+    material_host: Option<material::MaterialHostOverride>,
     typography: theme::Typography,
     stage: SessionStage,
     filename: String,
@@ -78,7 +80,9 @@ impl PresenterData {
         Self {
             locale: shell.locale,
             theme: shell.settings.settings.general.theme,
-            glass_effect: shell.settings.settings.general.glass_effect,
+            backdrop: shell.settings.settings.general.backdrop,
+            #[cfg(all(test, feature = "test-support"))]
+            material_host: shell.material_host_override,
             typography: theme::Typography::resolve(
                 &shell.settings.settings.general,
                 &shell.ui_fonts,
@@ -319,13 +323,12 @@ pub(crate) fn button_kind(intent: &Intent, primary: bool, menu_row: bool) -> the
 struct FilenameTooltip {
     filename: String,
     palette: Palette,
-    glass: bool,
     typography: theme::Typography,
 }
 
 impl Render for FilenameTooltip {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        material::floating_surface(self.palette, self.glass)
+        material::floating_surface(self.palette)
             .id("presenter-text-tooltip")
             .debug_selector(|| "presenter-text-tooltip".into())
             .max_w(px(560.))
@@ -651,12 +654,8 @@ impl Presenter {
     }
 
     #[cfg(all(test, feature = "test-support"))]
-    pub(crate) fn material_probe(&self) -> (&'static str, bool, Option<[u64; 3]>) {
-        (
-            self.material.status_key(),
-            self.material.is_glass(),
-            self.material.blob_ids(),
-        )
+    pub(crate) fn material_probe(&self) -> material::MaterialProbe {
+        self.material.probe()
     }
 
     pub(crate) fn button(
@@ -1014,13 +1013,11 @@ impl Presenter {
         text: String,
         palette: Palette,
     ) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView + 'static {
-        let glass = self.material.is_glass();
         let typography = self.data.typography.clone();
         move |_, cx| {
             cx.new(|_| FilenameTooltip {
                 filename: text.clone(),
                 palette,
-                glass,
                 typography: typography.clone(),
             })
             .into()
@@ -1336,8 +1333,18 @@ impl Render for Presenter {
             window.appearance(),
             WindowAppearance::Dark | WindowAppearance::VibrantDark
         );
-        let p = theme::palette(self.data.theme, dark);
-        self.material.update(self.data.glass_effect, window);
+        self.material.update(
+            self.data.theme,
+            self.data.backdrop,
+            dark,
+            #[cfg(all(test, feature = "test-support"))]
+            self.data.material_host,
+            window,
+        );
+        let p =
+            theme::palette_for_surface(self.data.theme, dark, self.material.uses_opaque_tokens());
+        #[cfg(all(test, feature = "test-support"))]
+        self.material.record_palette(p);
         let field_backdrop = self.material.field_backdrop(p);
         let stage = self.data.stage;
         let stage_label = match stage {

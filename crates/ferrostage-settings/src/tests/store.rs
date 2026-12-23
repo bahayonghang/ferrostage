@@ -96,9 +96,12 @@ marker = "b"
     let store = SettingsStore::at(&path);
     let mut outcome = store.load().expect("load");
     assert!(outcome.write_policy.is_writable());
-    assert!(outcome.settings.general.glass_effect);
+    assert_eq!(
+        outcome.settings.general.backdrop,
+        crate::Backdrop::platform_default()
+    );
     outcome.settings.general.language = "en-US".to_owned();
-    outcome.settings.general.glass_effect = false;
+    outcome.settings.general.backdrop = crate::Backdrop::Solid;
     outcome.settings.display.monitors[1].role = MonitorRole::None;
     outcome.settings.display.monitors.remove(2);
     outcome.settings.display.monitors.push(MonitorBinding {
@@ -117,7 +120,8 @@ marker = "b"
     assert_eq!(saved["general"]["language"].as_str(), Some("en-US"));
     let reloaded = store.load().expect("reload");
     assert_eq!(reloaded.settings.general.theme, crate::Theme::Dark);
-    assert!(!reloaded.settings.general.glass_effect);
+    assert_eq!(reloaded.settings.general.backdrop, crate::Backdrop::Solid);
+    assert!(saved["general"].get("glass_effect").is_none());
     assert_eq!(
         reloaded.settings.general.recent_opened_at,
         [(r"C:\talks\first.pdf".into(), 1792370000)].into()
@@ -647,4 +651,51 @@ fn return_position_binding_roundtrips_with_unknown_keys() {
         Some("keep")
     );
     assert_eq!(loaded.settings.schema_version, 1);
+}
+
+#[test]
+fn backdrop_migration_and_cross_platform_enum_roundtrip_preserve_unknown_fields() {
+    use crate::{Backdrop, Theme};
+
+    // 1. Legacy-only file: migrates `glass_effect = false` -> `backdrop = "solid"` and removes old key on save.
+    let scratch = Scratch::new("backdrop-legacy");
+    let store = SettingsStore::at(scratch.child("settings.toml"));
+    fs::write(
+        store.path(),
+        "schema_version = 1\ntop_unknown = 'keep-top'\n[general]\ntheme = 'black'\nglass_effect = false\nnested_extra = { a = 1 }\n",
+    )
+    .unwrap();
+    let mut session = crate::SettingsSession::from_outcome(store.load().unwrap());
+    assert_eq!(session.settings.general.theme, Theme::Black);
+    assert_eq!(session.settings.general.backdrop, Backdrop::Solid);
+    store.save_session(&mut session).unwrap();
+    let raw: toml::Table = fs::read_to_string(store.path()).unwrap().parse().unwrap();
+    assert_eq!(raw["general"]["backdrop"].as_str(), Some("solid"));
+    assert_eq!(raw["general"]["theme"].as_str(), Some("black"));
+    assert!(raw["general"].get("glass_effect").is_none());
+    assert_eq!(raw["top_unknown"].as_str(), Some("keep-top"));
+    assert_eq!(raw["general"]["nested_extra"]["a"].as_integer(), Some(1));
+
+    // 2. Dual-key file: explicit `backdrop` wins (even a cross-platform enum like `vibrancy`) and removes `glass_effect`.
+    let dual_store = SettingsStore::at(scratch.child("dual.toml"));
+    fs::write(
+        dual_store.path(),
+        "schema_version = 1\n[general]\nbackdrop = 'vibrancy'\nglass_effect = false\nkeep_me = 42\n",
+    )
+    .unwrap();
+    let mut dual_session = crate::SettingsSession::from_outcome(dual_store.load().unwrap());
+    assert_eq!(dual_session.settings.general.backdrop, Backdrop::Vibrancy);
+    dual_store.save_session(&mut dual_session).unwrap();
+    let dual_raw: toml::Table = fs::read_to_string(dual_store.path())
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_eq!(dual_raw["general"]["backdrop"].as_str(), Some("vibrancy"));
+    assert!(dual_raw["general"].get("glass_effect").is_none());
+    assert_eq!(dual_raw["general"]["keep_me"].as_integer(), Some(42));
+    // Re-loading preserves cross-platform `Vibrancy` untouched.
+    assert_eq!(
+        dual_store.load().unwrap().settings.general.backdrop,
+        Backdrop::Vibrancy
+    );
 }

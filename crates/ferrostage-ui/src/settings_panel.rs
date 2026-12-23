@@ -83,9 +83,13 @@ pub const FIELDS: &[Field] = &[
     field!(
         "general.theme",
         General,
-        Choice(&["light", "dark", "system"])
+        Choice(&["light", "dark", "black", "system"])
     ),
-    field!("general.glass_effect", General, Toggle),
+    field!(
+        "general.backdrop",
+        General,
+        Choice(&["mica", "mica_alt", "vibrancy", "solid"])
+    ),
     field!("general.ui_font_family", General, FontFamily),
     field!(
         "general.ui_font_size",
@@ -436,6 +440,7 @@ mod tests {
             ("pointer.laser_color_bgra", "bad"),
             ("cache.l1_gpu_mib", "0"),
             ("general.theme", "rainbow"),
+            ("general.backdrop", "acrylic"),
             ("general.ui_font_size", "25"),
             ("general.ui_font_size", "16.5"),
             ("general.ui_font_family", "bad\nfamily"),
@@ -448,6 +453,13 @@ mod tests {
         assert_eq!(next.keybindings, settings.keybindings);
         let next = edit(&next, "display.audience_click_to_advance", "false").unwrap();
         assert!(!next.display.audience_click_to_advance);
+        let next = edit(&next, "general.theme", "black").unwrap();
+        assert_eq!(next.general.theme, ferrostage_settings::Theme::Black);
+        let next = edit(&next, "general.backdrop", "mica_alt").unwrap();
+        assert_eq!(
+            next.general.backdrop,
+            ferrostage_settings::Backdrop::MicaAlt
+        );
         let next = edit(&next, "presenter.grid_visible_pages", "13").unwrap();
         assert_eq!(next.presenter.grid_visible_pages, 13);
         assert_eq!(next.presenter.grid_columns, settings.presenter.grid_columns);

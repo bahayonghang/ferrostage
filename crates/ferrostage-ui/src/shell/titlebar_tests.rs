@@ -247,6 +247,12 @@ fn titlebar_tracks_runtime_theme_and_glass_changes_preserving_presenting_session
 
     let snapshot_before = shell.update(cx, |shell, cx| {
         shell.store = fixture.store();
+        shell.material_host_override = Some(crate::presenter::material::MaterialHostOverride {
+            platform: crate::presenter::material::HostPlatform::Windows,
+            windows_build: Some(22_621),
+            high_contrast: false,
+            reduce_transparency: false,
+        });
         shell
             .state
             .apply_at(Command::NextStep, Instant::now())
@@ -290,10 +296,13 @@ fn titlebar_tracks_runtime_theme_and_glass_changes_preserving_presenting_session
     assert_eq!(dark_probe.colors.title_ink, crate::theme::DARK.titlebar_ink);
     assert_eq!(dark_probe.window_bg, crate::theme::DARK.window_bg);
 
-    click_control(presenter_handle, "setting-general.glass_effect", cx);
+    click_control(presenter_handle, "setting-general.backdrop-solid", cx);
     cx.run_until_parked();
     redraw(presenter_handle, cx);
-    assert!(!shell.read_with(cx, |shell, _| shell.settings.settings.general.glass_effect));
+    assert_eq!(
+        shell.read_with(cx, |shell, _| shell.settings.settings.general.backdrop),
+        ferrostage_settings::Backdrop::Solid
+    );
 
     click_control(presenter_handle, "setting-general.theme-system", cx);
     cx.run_until_parked();

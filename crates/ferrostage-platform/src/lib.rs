@@ -21,7 +21,8 @@ pub use monitor::{
     IdentityConfidence, IdentitySource, MonitorInfo, PlatformError, ScaleSource, enumerate_monitors,
 };
 pub use os_version::{
-    WINDOWS_11_MIN_BUILD, host_supports_windows_native_blur, parse_windows_build_number,
+    WINDOWS_11_MICA_MIN_BUILD, WINDOWS_11_MIN_BUILD, host_supports_windows_mica,
+    host_supports_windows_native_blur, parse_windows_build_number, windows_build_allows_mica,
     windows_build_allows_native_blur, windows_build_number,
 };
 pub use reload::{PdfWatchEvent, PdfWatcher, watch_pdf};

@@ -171,6 +171,9 @@ pub(crate) struct Shell {
     /// identity (TestPlatform display UUIDs are random), keeping `mapped`.
     #[cfg(all(test, feature = "test-support"))]
     test_topology: bool,
+    /// Optional host platform/build/accessibility override for deterministic R1 tests.
+    #[cfg(all(test, feature = "test-support"))]
+    pub(crate) material_host_override: Option<crate::presenter::material::MaterialHostOverride>,
     monitors: Vec<MonitorInfo>,
     monitor_error: Option<ferrostage_platform::PlatformError>,
     topology_valid: bool,
@@ -389,6 +392,8 @@ impl Shell {
             _watcher: inputs.watcher,
             #[cfg(all(test, feature = "test-support"))]
             test_topology: false,
+            #[cfg(all(test, feature = "test-support"))]
+            material_host_override: None,
             monitors,
             monitor_error,
             topology_valid,
@@ -8069,7 +8074,8 @@ mod tests {
             shell.update(cx, |shell, cx| {
                 shell.store = fixture.store();
                 shell.settings.settings.general.theme = theme;
-                shell.settings.settings.general.glass_effect = true;
+                shell.settings.settings.general.backdrop =
+                    ferrostage_settings::Backdrop::platform_default();
                 shell.settings.settings.general.recent_files = vec![
                     r"C:\演示资料\项目评审\第一份文稿.pdf".into(),
                     r"D:\Archive\第二份文稿.pdf".into(),

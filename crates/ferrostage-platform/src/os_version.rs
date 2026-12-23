@@ -4,6 +4,10 @@
 /// DWM drag lag under `ACCENT_ENABLE_ACRYLICBLURBEHIND`.
 pub const WINDOWS_11_MIN_BUILD: u32 = 22_000;
 
+/// First Windows 11 22H2 build number supporting `DWMWA_SYSTEMBACKDROP_TYPE`
+/// (`DWMSBT_MAINWINDOW` Mica and `DWMSBT_TABBEDWINDOW` Mica Alt).
+pub const WINDOWS_11_MICA_MIN_BUILD: u32 = 22_621;
+
 /// Parse a Windows `CurrentBuildNumber` string (`> 0`, ASCII digits only after trimming).
 #[must_use]
 pub fn parse_windows_build_number(raw: &str) -> Option<u32> {
@@ -18,6 +22,17 @@ pub fn parse_windows_build_number(raw: &str) -> Option<u32> {
 #[must_use]
 pub fn windows_build_allows_native_blur(build: Option<u32>) -> bool {
     build.is_some_and(|b| b >= WINDOWS_11_MIN_BUILD)
+}
+
+/// Return whether the given Windows build number supports OS-native Mica / Mica Alt
+/// system backdrops (`CurrentBuildNumber >= 22621`). Builds `< 22621` (including
+/// Windows 10 and Windows 11 21H2 `22000..=22620`) and `None` return `false`.
+#[must_use]
+pub const fn windows_build_allows_mica(build: Option<u32>) -> bool {
+    match build {
+        Some(b) => b >= WINDOWS_11_MICA_MIN_BUILD,
+        None => false,
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -68,6 +83,20 @@ pub fn host_supports_windows_native_blur() -> bool {
     true
 }
 
+/// Return whether this host supports Windows 11 22H2+ native Mica / Mica Alt backdrops.
+#[cfg(target_os = "windows")]
+#[must_use]
+pub fn host_supports_windows_mica() -> bool {
+    windows_build_allows_mica(windows_build_number())
+}
+
+/// Return whether this host supports Windows 11 22H2+ native Mica / Mica Alt backdrops.
+#[cfg(not(target_os = "windows"))]
+#[must_use]
+pub fn host_supports_windows_mica() -> bool {
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -107,6 +136,34 @@ mod tests {
         assert!(windows_build_allows_native_blur(Some(22_000)));
         assert!(windows_build_allows_native_blur(Some(22_621)));
         assert!(windows_build_allows_native_blur(Some(26_300)));
+    }
+
+    #[test]
+    fn mica_gate_requires_windows_11_22h2_build_22621() {
+        for (build, allowed) in [
+            (None, false),
+            (Some(18_362), false),
+            (Some(19_045), false),
+            (Some(21_999), false),
+            (Some(22_000), false),
+            (Some(22_620), false),
+            (Some(22_621), true),
+            (Some(22_631), true),
+            (Some(26_300), true),
+        ] {
+            assert_eq!(
+                windows_build_allows_mica(build),
+                allowed,
+                "windows_build_allows_mica({build:?})"
+            );
+        }
+        #[cfg(target_os = "windows")]
+        assert_eq!(
+            host_supports_windows_mica(),
+            windows_build_allows_mica(windows_build_number())
+        );
+        #[cfg(not(target_os = "windows"))]
+        assert!(!host_supports_windows_mica());
     }
 
     #[cfg(target_os = "windows")]

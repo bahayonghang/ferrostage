@@ -161,8 +161,12 @@ mod tests {
     }
 
     #[test]
-    fn airy_glass_status_notices_are_localized() {
+    fn native_backdrop_status_notices_are_localized() {
         for obsolete in [
+            "settings-field-general-glass_effect",
+            "settings-glass-airy",
+            "settings-glass-disabled",
+            "settings-glass-system",
             "settings-glass-native",
             "settings-glass-narrow",
             "settings-glass-unavailable",
@@ -174,21 +178,27 @@ mod tests {
 
         let zh = Locale::new("zh-CN");
         let en = Locale::new("en-US");
-        assert_eq!(zh.text("settings-glass-airy"), "已启用暖橙轻盈毛玻璃。");
-        assert_eq!(
-            en.text("settings-glass-airy"),
-            "Warm airy frosted glass is active."
-        );
-        assert_eq!(
-            zh.text("settings-glass-system"),
-            "系统已启用减少透明度或高对比度，当前使用实色表面。"
-        );
-        assert_eq!(
-            en.text("settings-glass-system"),
-            "Using solid surfaces because reduced transparency or high contrast is enabled."
-        );
-        assert_eq!(zh.text("settings-glass-disabled"), "当前使用实色表面。");
-        assert_eq!(en.text("settings-glass-disabled"), "Using solid surfaces.");
+        for key in [
+            "settings-field-general-backdrop",
+            "settings-choice-black",
+            "settings-choice-mica",
+            "settings-choice-mica_alt",
+            "settings-choice-vibrancy",
+            "settings-choice-solid",
+            "settings-backdrop-active-mica",
+            "settings-backdrop-active-mica-alt",
+            "settings-backdrop-active-vibrancy",
+            "settings-backdrop-solid-user",
+            "settings-backdrop-fallback-high-contrast",
+            "settings-backdrop-fallback-reduce-transparency",
+            "settings-backdrop-fallback-oled",
+            "settings-backdrop-fallback-unsupported-host",
+            "settings-backdrop-fallback-unsupported-backdrop",
+            "settings-backdrop-fallback-polarity-mismatch",
+        ] {
+            assert!(!zh.text(key).is_empty(), "zh-CN missing {key}");
+            assert!(!en.text(key).is_empty(), "en-US missing {key}");
+        }
     }
 
     #[test]

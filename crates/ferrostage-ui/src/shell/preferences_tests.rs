@@ -88,12 +88,19 @@ fn audience_click_combined_placement_edit_keeps_display_transaction(cx: &mut Tes
 
 #[gpui::test]
 fn theme_and_glass_controls_persist_independently_during_presentation(cx: &mut TestAppContext) {
-    use ferrostage_settings::Theme;
+    use crate::presenter::material::{HostPlatform, MaterialHostOverride};
+    use ferrostage_settings::{Backdrop, Theme};
     let fixture = SaveFixture::new();
     fixture.unblock();
     let (shell, presenter, audience) = audience_input_fixture(cx);
     let before = shell.update(cx, |s, cx| {
         s.store = fixture.store();
+        s.material_host_override = Some(MaterialHostOverride {
+            platform: HostPlatform::Windows,
+            windows_build: Some(22_621),
+            high_contrast: false,
+            reduce_transparency: false,
+        });
         s.modal = Some(Modal::Settings);
         s.preferences.category = crate::settings_panel::Category::General;
         cx.notify();
@@ -103,25 +110,33 @@ fn theme_and_glass_controls_persist_independently_during_presentation(cx: &mut T
     click_control(presenter, "setting-general.theme-dark", cx);
     cx.run_until_parked();
     redraw(presenter, cx);
-    click_control(presenter, "setting-general.glass_effect", cx);
+    click_control(presenter, "setting-general.backdrop-solid", cx);
     cx.run_until_parked();
     shell.read_with(cx, |s, _| {
         let saved = s.store.load().unwrap().settings.general;
         assert_eq!(saved.theme, Theme::Dark);
-        assert!(!saved.glass_effect);
+        assert_eq!(saved.backdrop, Backdrop::Solid);
         assert_eq!(s.state, before);
         assert_eq!(s.audience.as_ref().unwrap().handle, audience);
     });
     redraw(presenter, cx);
-    cx.simulate_keystrokes(presenter, "space");
+    click_control(presenter, "setting-general.backdrop-mica_alt", cx);
     cx.run_until_parked();
+    redraw(presenter, cx);
+    click_control(presenter, "setting-general.theme-black", cx);
+    cx.run_until_parked();
+    shell.read_with(cx, |s, _| {
+        let saved = s.store.load().unwrap().settings.general;
+        assert_eq!(saved.theme, Theme::Black);
+        assert_eq!(saved.backdrop, Backdrop::MicaAlt);
+    });
     redraw(presenter, cx);
     click_control(presenter, "setting-general.theme-system", cx);
     cx.run_until_parked();
     shell.read_with(cx, |s, _| {
         let saved = s.store.load().unwrap().settings.general;
         assert_eq!(saved.theme, Theme::System);
-        assert!(saved.glass_effect);
+        assert_eq!(saved.backdrop, Backdrop::MicaAlt);
         assert_eq!(s.settings.settings.general, saved);
         assert_eq!(s.state, before);
         assert_eq!(s.presenter.as_ref().unwrap().handle, presenter);

@@ -114,7 +114,11 @@ fn outcome_from_table(table: toml::Table) -> LoadOutcome {
                 )
             }),
         },
-        general: parse_general(section(&table, "general", &mut warnings), &mut warnings),
+        general: parse_general(
+            section(&table, "general", &mut warnings),
+            &mut warnings,
+            &mut consumed_legacy_keys,
+        ),
         display: parse_display(section(&table, "display", &mut warnings), &mut warnings),
         presenter: parse_presenter(section(&table, "presenter", &mut warnings), &mut warnings),
         timer: parse_timer(section(&table, "timer", &mut warnings), &mut warnings),

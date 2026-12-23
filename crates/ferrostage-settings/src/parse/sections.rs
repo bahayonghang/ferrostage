@@ -5,9 +5,9 @@ use super::value::{
 };
 use super::{SettingsWarning, warn};
 use crate::schema::{
-    DisplaySettings, GRID_COLUMNS_RANGE, GRID_VISIBLE_PAGES_RANGE, GeneralSettings, LANGUAGES,
-    MonitorBinding, PresenterSettings, RECENT_FILES_LIMIT_RANGE, SingleMonitorMode, StartMode,
-    Theme, UI_FONT_SIZE_RANGE, role_from_name,
+    Backdrop, DisplaySettings, GRID_COLUMNS_RANGE, GRID_VISIBLE_PAGES_RANGE, GeneralSettings,
+    LANGUAGES, MonitorBinding, PresenterSettings, RECENT_FILES_LIMIT_RANGE, SingleMonitorMode,
+    StartMode, Theme, UI_FONT_SIZE_RANGE, role_from_name,
 };
 use ferrostage_core::MonitorRole;
 use std::collections::BTreeMap;
@@ -16,6 +16,7 @@ use toml::Value;
 pub(super) fn parse_general(
     section: Option<&toml::Table>,
     warnings: &mut Vec<SettingsWarning>,
+    consumed: &mut Vec<String>,
 ) -> GeneralSettings {
     let defaults = GeneralSettings::default();
     let Some(section) = section else {
@@ -34,13 +35,7 @@ pub(super) fn parse_general(
     let mut general = GeneralSettings {
         language: parse_language(section, &defaults.language, warnings),
         theme: parse_theme(section, defaults.theme, warnings),
-        glass_effect: parse_bool(
-            section,
-            "glass_effect",
-            "general.glass_effect",
-            defaults.glass_effect,
-            warnings,
-        ),
+        backdrop: parse_backdrop(section, defaults.backdrop, warnings, consumed),
         ui_font_family: parse_ui_font_family(section, warnings),
         ui_font_size: parse_u32_inclusive(
             section,
@@ -159,10 +154,57 @@ fn parse_theme(
             (Theme::Dark.as_str(), Theme::Dark),
             (Theme::Light.as_str(), Theme::Light),
             (Theme::System.as_str(), Theme::System),
+            (Theme::Black.as_str(), Theme::Black),
         ],
         default,
         warnings,
     )
+}
+
+fn parse_backdrop(
+    section: &toml::Table,
+    default: Backdrop,
+    warnings: &mut Vec<SettingsWarning>,
+    consumed: &mut Vec<String>,
+) -> Backdrop {
+    if section.contains_key("backdrop") {
+        let backdrop = parse_choice(
+            section,
+            "backdrop",
+            "general.backdrop",
+            &[
+                (Backdrop::Mica.as_str(), Backdrop::Mica),
+                (Backdrop::MicaAlt.as_str(), Backdrop::MicaAlt),
+                (Backdrop::Vibrancy.as_str(), Backdrop::Vibrancy),
+                (Backdrop::Solid.as_str(), Backdrop::Solid),
+            ],
+            default,
+            warnings,
+        );
+        if section.contains_key("glass_effect") {
+            consumed.push("general.glass_effect".to_owned());
+        }
+        return backdrop;
+    }
+    match section.get("glass_effect") {
+        None => default,
+        Some(Value::Boolean(false)) => {
+            consumed.push("general.glass_effect".to_owned());
+            Backdrop::Solid
+        }
+        Some(Value::Boolean(true)) => {
+            consumed.push("general.glass_effect".to_owned());
+            default
+        }
+        Some(other) => {
+            warn(
+                warnings,
+                "general.glass_effect",
+                format!("expected a boolean, found {}", other.type_str()),
+            );
+            default
+        }
+    }
 }
 
 pub(super) fn parse_display(

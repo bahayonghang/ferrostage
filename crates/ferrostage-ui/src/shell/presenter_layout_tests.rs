@@ -495,56 +495,217 @@ fn native_glass_faces_keep_semantic_badge_and_desktop_control_radius() {
 }
 
 #[gpui::test]
-fn presenter_keeps_airy_glass_and_cached_blobs_at_narrow_width_and_restores_on_toggle(
+fn presenter_resolves_r1_native_backdrops_os_filtering_and_fallbacks_through_real_ui(
     cx: &mut TestAppContext,
 ) {
+    use crate::presenter::material::{
+        EffectiveMaterial, FallbackReason, HostPlatform, MaterialHostOverride,
+    };
+    use ferrostage_settings::{Backdrop, Theme};
+    use gpui::WindowBackgroundAppearance;
+
     let fixture = SaveFixture::new();
     fixture.unblock();
     let (shell, handle) = workbench_fixture(cx);
     let presenter = handle.downcast::<Presenter>().unwrap();
 
+    // 1. Windows 11 >= 22621: exposes Mica / Mica Alt / Solid, hides Vibrancy.
     shell.update(cx, |s, cx| {
         s.store = fixture.store();
+        s.material_host_override = Some(MaterialHostOverride {
+            platform: HostPlatform::Windows,
+            windows_build: Some(22_621),
+            high_contrast: false,
+            reduce_transparency: false,
+        });
+        s.settings.settings.general.theme = Theme::Light;
+        s.settings.settings.general.backdrop = Backdrop::Mica;
         s.modal = Some(Modal::Settings);
         s.preferences.category = crate::settings_panel::Category::General;
         cx.notify();
     });
-    // Narrow width (< 960px) still enables airy glass (unless OS itself restricts transparency).
-    cx.test_window(handle).simulate_resize(size(px(640.), px(720.)));
     redraw(handle, cx);
-    let (narrow_key, narrow_glass, narrow_blobs) = presenter
-        .read_with(cx, |view, _| view.material_probe())
-        .unwrap();
-    if narrow_glass {
-        assert_eq!(narrow_key, "settings-glass-airy");
-        let first_ids = narrow_blobs.expect("blobs cached in airy glass");
+    {
+        let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+        assert!(visual.debug_bounds("setting-row-general.backdrop").is_some());
+        assert!(visual.debug_bounds("setting-general.backdrop-mica").is_some());
+        assert!(visual.debug_bounds("setting-general.backdrop-mica_alt").is_some());
+        assert!(visual.debug_bounds("setting-general.backdrop-solid").is_some());
+        assert!(visual.debug_bounds("setting-general.backdrop-vibrancy").is_none());
+        assert!(visual.debug_bounds("setting-general.theme-black").is_some());
+    }
+    let probe = presenter.read_with(cx, |v, _| v.material_probe()).unwrap();
+    assert_eq!(probe.effective, EffectiveMaterial::Mica);
+    assert_eq!(probe.reason, FallbackReason::None);
+    assert_eq!(probe.window_background, WindowBackgroundAppearance::MicaBackdrop);
+    assert!(probe.transparent_root && !probe.palette_is_opaque);
+
+    // Runtime switch Mica -> Mica Alt -> Solid via real clicks.
+    click_control(handle, "setting-general.backdrop-mica_alt", cx);
+    cx.run_until_parked();
+    redraw(handle, cx);
+    let probe = presenter.read_with(cx, |v, _| v.material_probe()).unwrap();
+    assert_eq!(probe.effective, EffectiveMaterial::MicaAlt);
+    assert_eq!(probe.window_background, WindowBackgroundAppearance::MicaAltBackdrop);
+    assert!(probe.transparent_root);
+
+    click_control(handle, "setting-general.backdrop-solid", cx);
+    cx.run_until_parked();
+    redraw(handle, cx);
+    let probe = presenter.read_with(cx, |v, _| v.material_probe()).unwrap();
+    assert_eq!(probe.effective, EffectiveMaterial::Solid);
+    assert_eq!(probe.reason, FallbackReason::UserSolid);
+    assert_eq!(probe.window_background, WindowBackgroundAppearance::Opaque);
+    assert!(!probe.transparent_root && probe.palette_is_opaque);
+    assert_eq!(probe.root_fill, crate::theme::LIGHT_OPAQUE.window_bg);
+
+    // Switch back to Mica, then pin Dark on Light OS -> Polarity Mismatch Fallback (zero-unsafe).
+    click_control(handle, "setting-general.backdrop-mica", cx);
+    cx.run_until_parked();
+    redraw(handle, cx);
+    click_control(handle, "setting-general.theme-dark", cx);
+    cx.run_until_parked();
+    redraw(handle, cx);
+    let probe = presenter.read_with(cx, |v, _| v.material_probe()).unwrap();
+    assert_eq!(probe.effective, EffectiveMaterial::Solid);
+    assert_eq!(probe.reason, FallbackReason::PolarityMismatch);
+    assert_eq!(probe.status_key, "settings-backdrop-fallback-polarity-mismatch");
+    assert!(!probe.transparent_root && probe.palette_is_opaque && probe.palette_is_dark);
+    assert_eq!(probe.root_fill, crate::theme::DARK_OPAQUE.window_bg);
+
+    // Matching OS dark appearance restores native Dark Mica automatically.
+    cx.test_window(handle)
+        .simulate_appearance_change(gpui::WindowAppearance::Dark);
+    cx.run_until_parked();
+    redraw(handle, cx);
+    let probe = presenter.read_with(cx, |v, _| v.material_probe()).unwrap();
+    assert_eq!(probe.effective, EffectiveMaterial::Mica);
+    assert_eq!(probe.reason, FallbackReason::None);
+    assert!(probe.transparent_root && probe.palette_is_dark && !probe.palette_is_opaque);
+
+    // OLED Pure Black forces `#000000` solid unconditionally.
+    click_control(handle, "setting-general.theme-black", cx);
+    cx.run_until_parked();
+    redraw(handle, cx);
+    let probe = presenter.read_with(cx, |v, _| v.material_probe()).unwrap();
+    assert_eq!(probe.effective, EffectiveMaterial::Solid);
+    assert_eq!(probe.reason, FallbackReason::OledPureBlack);
+    assert_eq!(probe.root_fill, 0x000000);
+    assert!(probe.palette_is_oled && probe.palette_is_opaque && !probe.transparent_root);
+
+    // Independent High Contrast and Reduce Transparency overrides + automatic recovery.
+    shell.update(cx, |s, cx| {
+        s.settings.settings.general.theme = Theme::System;
+        s.settings.settings.general.backdrop = Backdrop::Mica;
+        s.material_host_override = Some(MaterialHostOverride {
+            platform: HostPlatform::Windows,
+            windows_build: Some(22_621),
+            high_contrast: true,
+            reduce_transparency: false,
+        });
+        cx.notify();
+    });
+    redraw(handle, cx);
+    assert_eq!(
+        presenter.read_with(cx, |v, _| v.material_probe()).unwrap().reason,
+        FallbackReason::HighContrast
+    );
+
+    shell.update(cx, |s, cx| {
+        s.material_host_override = Some(MaterialHostOverride {
+            platform: HostPlatform::Windows,
+            windows_build: Some(22_621),
+            high_contrast: false,
+            reduce_transparency: true,
+        });
+        cx.notify();
+    });
+    redraw(handle, cx);
+    assert_eq!(
+        presenter.read_with(cx, |v, _| v.material_probe()).unwrap().reason,
+        FallbackReason::ReduceTransparency
+    );
+
+    shell.update(cx, |s, cx| {
+        s.material_host_override = Some(MaterialHostOverride {
+            platform: HostPlatform::Windows,
+            windows_build: Some(22_621),
+            high_contrast: false,
+            reduce_transparency: false,
+        });
+        cx.notify();
+    });
+    redraw(handle, cx);
+    assert_eq!(
+        presenter.read_with(cx, |v, _| v.material_probe()).unwrap().effective,
+        EffectiveMaterial::Mica
+    );
+
+    // Cross-platform enum (`Vibrancy` saved on Windows 11) preserves setting & falls back honestly.
+    shell.update(cx, |s, cx| {
+        s.settings.settings.general.backdrop = Backdrop::Vibrancy;
+        cx.notify();
+    });
+    redraw(handle, cx);
+    let probe = presenter.read_with(cx, |v, _| v.material_probe()).unwrap();
+    assert_eq!(probe.effective, EffectiveMaterial::Solid);
+    assert_eq!(probe.reason, FallbackReason::UnsupportedBackdrop);
+    assert_eq!(
+        shell.read_with(cx, |s, _| s.settings.settings.general.backdrop),
+        Backdrop::Vibrancy
+    );
+
+    // Windows < 22621 (Win10 19045, Win11 21H2 22000/22620, None) and Linux hide the backdrop picker.
+    for (platform, build) in [
+        (HostPlatform::Windows, Some(19_045)),
+        (HostPlatform::Windows, Some(22_000)),
+        (HostPlatform::Windows, Some(22_620)),
+        (HostPlatform::Windows, None),
+        (HostPlatform::Linux, None),
+    ] {
+        shell.update(cx, |s, cx| {
+            s.settings.settings.general.backdrop = Backdrop::Mica;
+            s.material_host_override = Some(MaterialHostOverride {
+                platform,
+                windows_build: build,
+                high_contrast: false,
+                reduce_transparency: false,
+            });
+            cx.notify();
+        });
         redraw(handle, cx);
-        let (_, _, second_blobs) = presenter
-            .read_with(cx, |view, _| view.material_probe())
-            .unwrap();
-        assert_eq!(second_blobs, Some(first_ids), "blob images reused across redraws");
-    } else {
-        assert_eq!(narrow_key, "settings-glass-system");
+        let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+        assert!(
+            visual.debug_bounds("setting-row-general.backdrop").is_none(),
+            "{platform:?}/{build:?} must not render backdrop picker"
+        );
+        let probe = presenter.read_with(cx, |v, _| v.material_probe()).unwrap();
+        assert_eq!(probe.effective, EffectiveMaterial::Solid);
+        assert_eq!(probe.reason, FallbackReason::UnsupportedHost);
     }
 
-    // Turning glass off switches immediately to solid surfaces, then toggling back restores.
-    click_control(handle, "setting-general.glass_effect", cx);
-    cx.run_until_parked();
+    // macOS shows Vibrancy and Solid only, hiding Mica / Mica Alt.
+    shell.update(cx, |s, cx| {
+        s.settings.settings.general.backdrop = Backdrop::Vibrancy;
+        s.material_host_override = Some(MaterialHostOverride {
+            platform: HostPlatform::MacOs,
+            windows_build: None,
+            high_contrast: false,
+            reduce_transparency: false,
+        });
+        cx.notify();
+    });
     redraw(handle, cx);
-    let (off_key, off_glass, _) = presenter
-        .read_with(cx, |view, _| view.material_probe())
-        .unwrap();
-    assert!(!off_glass);
-    assert_eq!(off_key, "settings-glass-disabled");
-
-    click_control(handle, "setting-general.glass_effect", cx);
-    cx.run_until_parked();
-    redraw(handle, cx);
-    let (restored_key, restored_glass, _) = presenter
-        .read_with(cx, |view, _| view.material_probe())
-        .unwrap();
-    assert_eq!(restored_glass, narrow_glass);
-    assert_eq!(restored_key, narrow_key);
+    {
+        let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+        assert!(visual.debug_bounds("setting-general.backdrop-vibrancy").is_some());
+        assert!(visual.debug_bounds("setting-general.backdrop-solid").is_some());
+        assert!(visual.debug_bounds("setting-general.backdrop-mica").is_none());
+        assert!(visual.debug_bounds("setting-general.backdrop-mica_alt").is_none());
+    }
+    let probe = presenter.read_with(cx, |v, _| v.material_probe()).unwrap();
+    assert_eq!(probe.effective, EffectiveMaterial::Vibrancy);
+    assert_eq!(probe.window_background, WindowBackgroundAppearance::Blurred);
 }
 
 #[gpui::test]

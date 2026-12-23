@@ -295,6 +295,9 @@ impl Presenter {
                     content = content.child(self.settings_section(l.text(section), p));
                 }
             }
+            if field.id == "general.backdrop" && !self.material.supports_backdrop_picker() {
+                continue;
+            }
             content = content.child(self.setting_row(*field, enabled, p));
             if field.id == "general.ui_font_family" && data.panel.font_picker.is_some() {
                 content = content.child(self.font_picker(enabled, p));
@@ -888,15 +891,29 @@ impl Presenter {
                 )
             }
             Kind::Choice(choices) => {
-                for choice in choices {
-                    controls = controls.child(self.button(
-                        format!("setting-{}-{choice}", field.id),
-                        l.text(&format!("settings-choice-{choice}")).into(),
-                        enabled,
-                        value == *choice,
-                        Intent::EditSetting(field.id, (*choice).into()),
-                        p,
-                    ));
+                if field.id == "general.backdrop" {
+                    for backdrop in self.material.supported_backdrops() {
+                        let choice = backdrop.as_str();
+                        controls = controls.child(self.button(
+                            format!("setting-{}-{choice}", field.id),
+                            l.text(&format!("settings-choice-{choice}")).into(),
+                            enabled,
+                            value == choice,
+                            Intent::EditSetting(field.id, choice.into()),
+                            p,
+                        ));
+                    }
+                } else {
+                    for choice in choices {
+                        controls = controls.child(self.button(
+                            format!("setting-{}-{choice}", field.id),
+                            l.text(&format!("settings-choice-{choice}")).into(),
+                            enabled,
+                            value == *choice,
+                            Intent::EditSetting(field.id, (*choice).into()),
+                            p,
+                        ));
+                    }
                 }
             }
             Kind::Number {
@@ -963,7 +980,13 @@ impl Presenter {
             .py(px(8.))
             .child(div().text_color(rgb(p.ink)).child(label));
         let help = match field.id {
-            "general.glass_effect" => Some(self.material.status_key()),
+            "general.backdrop" => Some(self.material.status_key()),
+            "general.theme"
+                if !self.material.supports_backdrop_picker()
+                    || data.settings.general.theme == ferrostage_settings::Theme::Black =>
+            {
+                Some(self.material.status_key())
+            }
             "display.presenter_start_fullscreen" => Some("settings-restart-help"),
             "general.reopen_last_document" => Some("settings-startup-help"),
             "display.audience_fullscreen" => Some("settings-fullscreen-help"),

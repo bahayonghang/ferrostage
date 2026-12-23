@@ -38,15 +38,74 @@ pub enum Theme {
     Light,
     /// Follow the operating system.
     System,
+    /// OLED Pure Black (`#000000`, unconditionally opaque).
+    Black,
 }
 
 impl Theme {
-    pub(crate) const fn as_str(self) -> &'static str {
+    pub const fn as_str(self) -> &'static str {
         match self {
             Self::Dark => "dark",
             Self::Light => "light",
             Self::System => "system",
+            Self::Black => "black",
         }
+    }
+}
+
+/// OS-stratified presenter window backdrop preference.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Backdrop {
+    /// Windows 11 22H2+ (`build >= 22621`) Mica system backdrop.
+    Mica,
+    /// Windows 11 22H2+ (`build >= 22621`) Mica Alt system backdrop.
+    MicaAlt,
+    /// macOS native vibrancy (`WindowBackgroundAppearance::Blurred`).
+    Vibrancy,
+    /// Opaque pre-composited Solid Fallback (`alpha == 1.0`).
+    Solid,
+}
+
+impl Backdrop {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Mica => "mica",
+            Self::MicaAlt => "mica_alt",
+            Self::Vibrancy => "vibrancy",
+            Self::Solid => "solid",
+        }
+    }
+
+    /// Canonical default backdrop for a given host capability tier:
+    /// Windows 11 `>= 22621` -> `Mica`, macOS -> `Vibrancy`, all others -> `Solid`.
+    #[must_use]
+    pub const fn default_for_platform(windows_mica_capable: bool, is_macos: bool) -> Self {
+        if windows_mica_capable {
+            Self::Mica
+        } else if is_macos {
+            Self::Vibrancy
+        } else {
+            Self::Solid
+        }
+    }
+
+    /// Compile-target platform default (Windows `< 22621` resolves safely to Solid at runtime).
+    #[must_use]
+    pub const fn platform_default() -> Self {
+        if cfg!(target_os = "windows") {
+            Self::Mica
+        } else if cfg!(target_os = "macos") {
+            Self::Vibrancy
+        } else {
+            Self::Solid
+        }
+    }
+}
+
+impl Default for Backdrop {
+    fn default() -> Self {
+        Self::platform_default()
     }
 }
 
@@ -170,8 +229,8 @@ pub struct GeneralSettings {
     pub language: String,
     /// Palette selection.
     pub theme: Theme,
-    /// Request a frosted presenter window when transparency is available.
-    pub glass_effect: bool,
+    /// Preferred OS-stratified presenter window backdrop.
+    pub backdrop: Backdrop,
     /// Installed interface family; empty selects the system default.
     pub ui_font_family: String,
     /// Interface base size in logical pixels; content fonts are unaffected.
@@ -194,7 +253,7 @@ impl Default for GeneralSettings {
         Self {
             language: "zh-CN".to_owned(),
             theme: Theme::Light,
-            glass_effect: true,
+            backdrop: Backdrop::platform_default(),
             ui_font_family: String::new(),
             ui_font_size: 16,
             reopen_last_document: false,

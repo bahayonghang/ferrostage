@@ -673,11 +673,19 @@ pub const ALL_PALETTES: [(&str, Palette); 6] = [
 
 pub fn palette(theme: Theme, system_dark: bool) -> Palette {
     match theme {
+        Theme::Black => OLED,
         Theme::Dark => DARK,
         Theme::Light => LIGHT,
         Theme::System if system_dark => DARK,
         Theme::System => LIGHT,
     }
+}
+
+/// Resolve the active palette for either translucent OS backdrop (`opaque == false`)
+/// or pre-composited Solid Fallback / OLED Pure Black (`opaque == true`).
+pub fn palette_for_surface(theme: Theme, system_dark: bool, opaque: bool) -> Palette {
+    let base = palette(theme, system_dark);
+    if opaque { base.opaque() } else { base }
 }
 
 #[cfg(test)]
