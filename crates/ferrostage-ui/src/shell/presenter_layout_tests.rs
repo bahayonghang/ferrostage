@@ -446,18 +446,49 @@ fn start_mode_menu_selects_notes_first_and_switches_the_ready_layout(cx: &mut Te
 }
 
 #[test]
-fn airy_faces_keep_semantic_badge_and_pill_controls() {
-    use crate::theme::{ButtonKind, DARK, LIGHT, PILL_RADIUS};
-    for p in [LIGHT, DARK] {
-        assert_eq!(crate::presenter::stage_dot(SessionStage::Ready, p), p.ink);
-        assert_eq!(crate::presenter::stage_dot(SessionStage::Presenting, p), p.focus);
-        assert_eq!(crate::presenter::stage_dot(SessionStage::Idle, p), p.muted);
-        for enabled in [false, true] {
-            for glass in [false, true] {
-                assert_eq!(
-                    p.button(ButtonKind::Destructive, enabled, false, glass).radius,
-                    PILL_RADIUS
-                );
+fn native_glass_faces_keep_semantic_badge_and_desktop_control_radius() {
+    use crate::theme::{
+        ALL_PALETTES, ButtonKind, CHECK_RADIUS, CONTROL_RADIUS, PANEL_RADIUS, PILL_RADIUS,
+    };
+    assert_eq!(CHECK_RADIUS, 4.0);
+    assert_eq!(CONTROL_RADIUS, 6.0);
+    assert_eq!(PANEL_RADIUS, 8.0);
+    assert_eq!(PILL_RADIUS, 999.0);
+    for (name, p) in ALL_PALETTES {
+        assert_eq!(
+            crate::presenter::stage_dot(SessionStage::Ready, p),
+            p.ink,
+            "{name} ready dot"
+        );
+        assert_eq!(
+            crate::presenter::stage_dot(SessionStage::Presenting, p),
+            p.focus,
+            "{name} presenting dot"
+        );
+        assert_eq!(
+            crate::presenter::stage_dot(SessionStage::Idle, p),
+            p.muted,
+            "{name} idle dot"
+        );
+        for kind in [
+            ButtonKind::Primary,
+            ButtonKind::Navigation,
+            ButtonKind::Utility,
+            ButtonKind::Destructive,
+            ButtonKind::Stop,
+            ButtonKind::Segment,
+            ButtonKind::Black,
+            ButtonKind::White,
+            ButtonKind::Tool,
+        ] {
+            for enabled in [false, true] {
+                for glass in [false, true] {
+                    assert_eq!(
+                        p.button(kind, enabled, false, glass).radius,
+                        CONTROL_RADIUS,
+                        "{name} {kind:?} must use 6px desktop control radius"
+                    );
+                }
             }
         }
     }

@@ -634,7 +634,7 @@ impl Presenter {
         }
         let digit_size = px(self.ui_text_size(30.));
         let font = gpui::Font {
-            weight: gpui::FontWeight::MEDIUM,
+            weight: gpui::FontWeight::SEMIBOLD,
             ..self.data.typography.numeric_font()
         };
         // Keep space for a sign and three minute digits in the actual presenter font.
@@ -681,7 +681,7 @@ impl Presenter {
                         div()
                             .id("presenter-timer-label")
                             .debug_selector(|| "presenter-timer-label".into())
-                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .font_weight(gpui::FontWeight::NORMAL)
                             .text_size(px(self.ui_text_size(12.)))
                             .line_height(px(self.ui_text_size(15.)))
                             .text_color(rgb(p.muted))
@@ -931,7 +931,7 @@ impl Presenter {
                         .flex_col()
                         .child(
                             div()
-                                .font_weight(gpui::FontWeight::MEDIUM)
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
                                 .text_size(px(self.data.typography.size(14.)))
                                 .child(label),
                         )
@@ -1292,7 +1292,7 @@ impl Presenter {
             .px(px(8.))
             .pt(px(4.))
             .pb(px(4.))
-            .font_weight(gpui::FontWeight::MEDIUM)
+            .font_weight(gpui::FontWeight::SEMIBOLD)
             .text_size(px(self.data.typography.size(12.)))
             .text_color(rgb(p.muted))
             .child(self.locale.text(key))

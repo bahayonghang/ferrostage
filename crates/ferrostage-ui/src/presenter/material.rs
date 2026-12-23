@@ -97,22 +97,18 @@ impl Material {
             .is_none_or(|(is_dark, _)| *is_dark != p.is_dark);
         if needs_rebuild {
             let blobs = [
-                blob_svg(p.blobs[0], BLOB_FADE),
-                blob_svg(p.blobs[1], BLOB_FADE),
-                blob_svg(p.blobs[2], BLOB_FADE),
+                blob_svg(p.content_bg, BLOB_FADE),
+                blob_svg(p.tile_bg, BLOB_FADE),
+                blob_svg(p.card_bg, BLOB_FADE),
             ];
             self.blob_cache = Some((p.is_dark, blobs));
         }
         &self.blob_cache.as_ref().expect("blob cache populated").1
     }
 
-    /// Full-bleed opaque 160deg window field gradient.
+    /// Full-bleed window field fill (migrated to OS-native System Backdrop in #25).
     pub(super) fn field(&self, p: Palette) -> Background {
-        linear_gradient(
-            160.,
-            linear_color_stop(rgb(p.field_top), 0.),
-            linear_color_stop(rgb(p.field_bottom), 1.),
-        )
+        rgb(p.window_bg).into()
     }
 
     /// L0 full-bleed backdrop: warm gradient plus up to 3 cached SVG ambient blobs
@@ -196,8 +192,12 @@ impl Material {
             .color()
     }
 
+    pub(super) fn control_edge_color(&self, p: Palette) -> Rgba {
+        p.control_edge.resolve(p.window_bg, self.is_glass()).color()
+    }
+
     pub(super) fn hairline_color(&self, p: Palette) -> Rgba {
-        p.hairline.color()
+        p.hairline.resolve(p.window_bg, self.is_glass()).color()
     }
 
     /// Shallow highlight on the shared header glass, above the inset wall clock.
@@ -261,26 +261,21 @@ pub(super) fn well_bg_for(p: Palette, glass: bool) -> Rgba {
 fn panel_decoration(p: Palette, glass: bool) -> Option<(BoxShadow, BoxShadow)> {
     glass.then(|| {
         (
-            top_highlight(p.sheet_highlight),
-            soft_shadow(p.sheet_shadow, 12.0, 40.0, -16.0),
+            top_highlight(p.sheet_edge),
+            soft_shadow(p.border, 12.0, 40.0, -16.0),
         )
     })
 }
 
-pub(super) fn floating_surface(p: Palette, glass: bool) -> Div {
-    let fill = if glass {
-        p.overlay.color()
-    } else {
-        rgb(p.overlay_solid)
-    };
+pub(super) fn floating_surface(p: Palette, _glass: bool) -> Div {
     div()
         .rounded(px(theme::PANEL_RADIUS))
-        .bg(fill)
+        .bg(p.overlay.color())
         .border_1()
         .border_color(p.overlay_edge.color())
-        .shadow(vec![top_highlight(p.overlay_highlight)])
+        .shadow(vec![top_highlight(p.overlay_edge)])
         .child(ground_shadow(
-            soft_shadow(p.overlay_shadow, 24.0, 64.0, -24.0),
+            soft_shadow(p.border, 24.0, 64.0, -24.0),
             theme::PANEL_RADIUS,
         ))
 }
@@ -543,7 +538,10 @@ mod tests {
                 material.control_pressed_bg(p),
                 gpui::rgb(p.control_pressed.composite_over(p.sheet_solid))
             );
-            assert_eq!(material.hairline_color(p), p.hairline.color());
+            assert_eq!(
+                material.hairline_color(p),
+                p.hairline.resolve(p.window_bg, false).color()
+            );
         }
 
         material.update_with(true, || true, |_| {});

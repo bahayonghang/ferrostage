@@ -414,6 +414,9 @@ impl Presenter {
     pub(crate) fn control_bg(&self, p: Palette) -> gpui::Rgba {
         self.material.control_bg(p)
     }
+    pub(crate) fn control_edge_color(&self, p: Palette) -> gpui::Rgba {
+        self.material.control_edge_color(p)
+    }
     pub(crate) fn hairline_color(&self, p: Palette) -> gpui::Rgba {
         self.material.hairline_color(p)
     }
@@ -800,7 +803,9 @@ impl Presenter {
                                 .rounded(px(3.))
                                 .bg(rgb(color))
                                 .when(!selected, |swatch| {
-                                    swatch.border_1().border_color(rgb(palette.border))
+                                    swatch
+                                        .border_1()
+                                        .border_color(self.material.control_edge_color(palette))
                                 })
                                 .when(selected, |swatch| {
                                     swatch
@@ -1054,7 +1059,7 @@ impl Presenter {
                     .min_w(px(self.ui_text_size(24.)))
                     .flex()
                     .items_center()
-                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_size(px(self.data.typography.size(16.)))
                     .text_color(rgb(p.ink))
                     .truncate()
@@ -1076,7 +1081,7 @@ impl Presenter {
                     } else {
                         self.material.control_bg(p)
                     })
-                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_size(px(self.data.typography.size(12.)))
                     .text_color(rgb(p.body))
                     .child(
@@ -1373,8 +1378,7 @@ impl Render for Presenter {
                 active,
                 colors: titlebar::TitlebarColors::resolve(p, active),
                 layout: titlebar_layout,
-                field_top: p.field_top,
-                field_bottom: p.field_bottom,
+                window_bg: p.window_bg,
             });
         }
         let titlebar_visible = titlebar_layout.visible;

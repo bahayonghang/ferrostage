@@ -447,7 +447,7 @@ impl Presenter {
                             .min_w_0()
                             .max_w(px(312.))
                             .whitespace_normal()
-                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_size(px(self.ui_text_size(14.)))
                             .text_color(rgb(p.warning))
                             .child(text.clone()),

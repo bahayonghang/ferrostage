@@ -102,8 +102,7 @@ pub(crate) struct TitlebarProbe {
     pub active: bool,
     pub colors: TitlebarColors,
     pub layout: TitlebarLayout,
-    pub field_top: u32,
-    pub field_bottom: u32,
+    pub window_bg: u32,
 }
 
 #[derive(Clone, Copy)]
@@ -212,7 +211,7 @@ impl Presenter {
                     .min_w_0()
                     .truncate()
                     .text_size(px(12.))
-                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .font_weight(gpui::FontWeight::NORMAL)
                     .text_color(rgb(colors.title_ink))
                     .child(title.to_string()),
             );

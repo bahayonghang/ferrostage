@@ -165,7 +165,7 @@ impl Presenter {
             .items_center()
             .rounded_full()
             .border_2()
-            .border_color(rgb(p.border))
+            .border_color(self.material.control_edge_color(p))
             .focus(|s| s.border_color(rgb(p.focus)))
             .bg(self.material.well_bg(p))
             .text_color(rgb(p.ink))

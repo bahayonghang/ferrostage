@@ -288,7 +288,7 @@ fn titlebar_tracks_runtime_theme_and_glass_changes_preserving_presenting_session
     redraw(presenter_handle, cx);
     let dark_probe = read_probe(cx);
     assert_eq!(dark_probe.colors.title_ink, crate::theme::DARK.titlebar_ink);
-    assert_eq!(dark_probe.field_top, crate::theme::DARK.field_top);
+    assert_eq!(dark_probe.window_bg, crate::theme::DARK.window_bg);
 
     click_control(presenter_handle, "setting-general.glass_effect", cx);
     cx.run_until_parked();

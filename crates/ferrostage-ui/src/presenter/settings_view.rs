@@ -951,7 +951,7 @@ impl Presenter {
                         div()
                             .size(px(44.))
                             .border_1()
-                            .border_color(rgb(p.border))
+                            .border_color(self.material.control_edge_color(p))
                             .bg(gpui::rgba(rgba)),
                     )
                     .child(self.value_editor(field, &value, enabled, p));
@@ -1294,7 +1294,7 @@ impl Presenter {
             .h(px(44.))
             .relative()
             .border_1()
-            .border_color(rgb(p.border))
+            .border_color(self.material.control_edge_color(p))
             .rounded(px(theme::RADIUS))
             .focus(|v| v.border_color(rgb(p.focus)))
             .bg(self.material.well_bg(p))

@@ -366,7 +366,7 @@ impl Render for FontSearch {
             .h(px((self.text_size * 1.45 + 12.).max(theme::CONTROL)))
             .rounded(px(theme::WELL_RADIUS))
             .border_2()
-            .border_color(rgb(p.border))
+            .border_color(p.control_edge.resolve(p.window_bg, self.glass).color())
             .focus(|style| style.border_color(rgb(p.focus)))
             .bg(super::material::well_bg_for(p, self.glass))
             .text_size(px(self.text_size))
