@@ -1,5 +1,5 @@
 use super::*;
-use crate::workbench::{ReadyFrame, Surface, Tool, WorkbenchLayout};
+use crate::workbench::{AuxiliaryMode, AuxiliaryView, ReadyFrame, Surface, Tool, WorkbenchLayout};
 use ferrostage_core::{AudienceProjectionSnapshot, PresentationCommand as Command};
 use gpui::{MouseButton, canvas};
 use std::{cell::Cell, rc::Rc, time::Instant};
@@ -25,6 +25,14 @@ pub(super) struct WorkbenchData {
     return_label: Option<String>,
     return_paint: Option<Rc<()>>,
     has_next: bool,
+    next_aspect: f32,
+    lookahead_aspect: f32,
+    pub(super) auxiliary_view: AuxiliaryView,
+    can_switch_auxiliary: bool,
+    pub(super) outline: Vec<ferrostage_document::OutlineEntry>,
+    outline_partial: bool,
+    pub(super) current_outline: Option<usize>,
+    generation: ferrostage_core::DocumentGeneration,
     has_current_notes: bool,
     pub overlay: AudienceProjectionSnapshot,
     pub media: Vec<ferrostage_core::AudienceMediaFrame>,
@@ -105,20 +113,76 @@ impl WorkbenchData {
             })
             .unwrap_or_default();
         let overlay = shell.state.audience_snapshot();
+        let layout = shell.workbench_layout();
+        let crop = shell.state.slide_crop();
+        let next_page = session.and_then(|session| {
+            session
+                .document
+                .slide_map
+                .next_step(page)
+                .filter(|next| *next != page)
+        });
+        let lookahead_candidate = session.and_then(|session| {
+            crate::workbench::lookahead_step(&session.document.slide_map, page)
+        });
+        let auxiliary_view = if layout == WorkbenchLayout::Previews {
+            shell.workbench.auxiliary_view_for_previews(page)
+        } else {
+            AuxiliaryView::None
+        };
+        let has_directory = session.is_some_and(|session| !session.document.outline.is_empty());
+        let can_switch_auxiliary =
+            layout == WorkbenchLayout::Previews && has_directory && lookahead_candidate.is_some();
+        let lookahead_active = matches!(auxiliary_view, AuxiliaryView::Lookahead(_));
+        let frame_aspect = |surface: Surface| {
+            shell.workbench.frame(surface).and_then(|ready| {
+                let w = ready.frame.width() as f32;
+                let h = ready.frame.height() as f32;
+                (w > 0. && h > 0.).then_some((w / h).clamp(0.35, 4.0))
+            })
+        };
+        let next_aspect = next_page
+            .and_then(|next| shell.workbench.page_aspect(next, crop))
+            .or_else(|| frame_aspect(Surface::Next))
+            .or_else(|| shell.workbench.page_aspect(page, crop))
+            .unwrap_or(16. / 9.);
+        let lookahead_aspect = match auxiliary_view {
+            AuxiliaryView::Lookahead(lookahead_page) => shell
+                .workbench
+                .page_aspect(lookahead_page, crop)
+                .or_else(|| frame_aspect(Surface::Lookahead))
+                .unwrap_or(next_aspect),
+            AuxiliaryView::None | AuxiliaryView::Directory => next_aspect,
+        };
+        let (outline, outline_partial, current_outline) = if layout == WorkbenchLayout::Previews {
+            session
+                .map(|s| {
+                    (
+                        s.document.outline.clone(),
+                        s.document.outline_partial,
+                        s.document.current_outline_entry(page),
+                    )
+                })
+                .unwrap_or_default()
+        } else {
+            (Vec::new(), false, None)
+        };
         Self {
             note_aspects: shell.workbench.note_aspects(),
             failed_surfaces: shell.workbench.failed_surfaces(),
-            layout: shell.workbench_layout(),
+            layout,
             previews_ratio: shell.workbench.previews_ratio.unwrap_or(0.3),
             return_label: shell.return_label(),
             return_paint: shell.ready_return_token(),
-            has_next: session.is_some_and(|session| {
-                session
-                    .document
-                    .slide_map
-                    .next_step(page)
-                    .is_some_and(|next| next != page)
-            }),
+            has_next: next_page.is_some(),
+            next_aspect,
+            lookahead_aspect,
+            auxiliary_view,
+            can_switch_auxiliary,
+            outline,
+            outline_partial,
+            current_outline,
+            generation: shell.state.generation(),
             has_current_notes: session.is_some_and(|session| {
                 ferrostage_document::notes_crop(session.document.layout).is_some()
                     || !session.document.notes_pages_for(page).is_empty()
@@ -135,6 +199,7 @@ impl WorkbenchData {
                                 < shell.workbench.grid_start
                                     + shell.settings.settings.presenter.grid_visible_pages as usize
                     }
+                    Surface::Lookahead => lookahead_active,
                     _ => true,
                 })
                 .cloned()
@@ -151,6 +216,7 @@ impl WorkbenchData {
                                 < shell.workbench.grid_start
                                     + shell.settings.settings.presenter.grid_visible_pages as usize
                     }
+                    Surface::Lookahead => lookahead_active,
                     _ => true,
                 })
                 .collect(),
@@ -252,11 +318,45 @@ impl Presenter {
             .map(|frame| frame.frame.clone())
             .or_else(|| self.textures.borrow().frame(surface));
         let Some(frame) = frame else {
+            let measure_loading = surface == Surface::Lookahead
+                || (surface == Surface::Next
+                    && self.data.workbench.layout == WorkbenchLayout::Previews);
+            let size_target = self.shell.clone();
             return div()
+                .id(SharedString::from(format!("surface-loading-{surface:?}")))
+                .debug_selector(move || format!("surface-loading-{surface:?}"))
+                .relative()
                 .size_full()
                 .flex()
                 .items_center()
                 .justify_center()
+                .when(measure_loading, |view| {
+                    view.child(
+                        canvas(
+                            move |bounds, window, cx| {
+                                let scale = window.scale_factor();
+                                let target = ferrostage_pdf::PixelSize {
+                                    width: (f32::from(bounds.size.width) * scale)
+                                        .round()
+                                        .clamp(1., 8192.)
+                                        as u32,
+                                    height: (f32::from(bounds.size.height) * scale)
+                                        .round()
+                                        .clamp(1., 8192.)
+                                        as u32,
+                                };
+                                actions::dispatch(
+                                    &size_target,
+                                    Intent::SurfaceSize(surface, target),
+                                    cx,
+                                );
+                            },
+                            |_, _, _, _| {},
+                        )
+                        .absolute()
+                        .size_full(),
+                    )
+                })
                 .child(self.locale.text(
                     if self.data.workbench.failed_surfaces.contains(&surface) {
                         "wb-render-failed"
@@ -325,9 +425,12 @@ impl Presenter {
             .id(SharedString::from(format!("surface-{surface:?}")))
             .debug_selector(|| format!("surface-{surface:?}"))
             .size_full()
-            .when(!matches!(surface, Surface::Thumbnail(_)), |view| {
-                view.min_h(px(70.))
-            })
+            .when(
+                !matches!(surface, Surface::Thumbnail(_) | Surface::Lookahead)
+                    && !(surface == Surface::Next
+                        && self.data.workbench.layout == WorkbenchLayout::Previews),
+                |view| view.min_h(px(70.)),
+            )
             .when_some(letterbox(surface), |view, fill| view.bg(rgb(fill)))
             .relative()
             .overflow_hidden()
@@ -1297,7 +1400,9 @@ impl Presenter {
             .text_color(rgb(p.muted))
             .child(self.locale.text(key))
     }
-    /// A centered hairline inside an 8px drag target for either layout.
+    /// An 8px drag target between workbench panes. Remains transparent at rest
+    /// so adjacent L1 panel borders never form triple lines, revealing an accent
+    /// grip on hover or active drag.
     fn hairline_split(
         &self,
         id: &'static str,
@@ -1315,6 +1420,7 @@ impl Presenter {
             .group(id)
             .flex_shrink_0()
             .flex()
+            .items_center()
             .justify_center()
             .when(column, |view| view.w(px(8.)).h_full())
             .when(!column, |view| view.flex_col().h(px(8.)).w_full())
@@ -1331,12 +1437,24 @@ impl Presenter {
             .when(can_drag && !column, |view| view.cursor_row_resize())
             .child(
                 div()
-                    .when(column, |view| view.w(px(1.)).h_full())
-                    .when(!column, |view| view.h(px(1.)).w_full())
+                    .when(dragging, |view| {
+                        view.debug_selector(move || format!("{id}-active"))
+                    })
+                    .rounded_full()
+                    .when(column, |view| {
+                        view.w(px(2.))
+                            .when(dragging, |view| view.h_full())
+                            .when(!dragging, |view| view.h(px(36.)))
+                    })
+                    .when(!column, |view| {
+                        view.h(px(2.))
+                            .when(dragging, |view| view.w_full())
+                            .when(!dragging, |view| view.w(px(36.)))
+                    })
                     .bg(if dragging {
                         gpui::Hsla::from(rgb(p.focus))
                     } else {
-                        self.material.hairline_color(p).into()
+                        gpui::transparent_black()
                     })
                     .when(can_drag, |view| {
                         view.group_hover(id, move |style| style.bg(rgb(p.focus)))
@@ -1351,6 +1469,389 @@ impl Presenter {
                     }
                 }),
             )
+    }
+
+    fn auxiliary_mode_button(
+        &self,
+        id: &'static str,
+        label_key: &'static str,
+        selected: bool,
+        mode: AuxiliaryMode,
+        p: Palette,
+    ) -> gpui::AnyElement {
+        let enabled = !self.data.busy;
+        let label = self.locale.text(label_key);
+        let hover_bg = self.material.control_hover_bg(p);
+        let pressed_bg = self.material.control_pressed_bg(p);
+        self.activation_target(
+            id.into(),
+            label.into(),
+            enabled,
+            Intent::AuxiliaryMode(mode),
+            p,
+        )
+        .aria_selected(selected)
+        .flex_shrink_0()
+        .child(
+            div()
+                .id(SharedString::from(format!("{id}-face")))
+                .px(px(theme::SPACE_SM))
+                .py(px(2.))
+                .min_h(px(24.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(theme::CONTROL_RADIUS))
+                .bg(if selected {
+                    gpui::Hsla::from(rgb(p.segment))
+                } else {
+                    gpui::transparent_black()
+                })
+                .font_weight(if selected {
+                    gpui::FontWeight::SEMIBOLD
+                } else {
+                    gpui::FontWeight::NORMAL
+                })
+                .text_size(px(self.data.typography.size(12.)))
+                .text_color(rgb(if selected { p.ink } else { p.muted }))
+                .when(enabled && !selected, |view| {
+                    view.hover(move |s| s.bg(hover_bg))
+                        .active(move |s| s.bg(pressed_bg))
+                })
+                .child(label),
+        )
+        .into_any_element()
+    }
+
+    fn auxiliary_pane(&self, p: Palette) -> Option<gpui::AnyElement> {
+        let view = self.data.workbench.auxiliary_view;
+        if view == AuxiliaryView::None {
+            return None;
+        }
+        let l = self.locale;
+        let is_directory = view == AuxiliaryView::Directory;
+        let header_title = l.text(if is_directory {
+            "wb-aux-directory"
+        } else {
+            "wb-aux-lookahead"
+        });
+        let mut header = div()
+            .id("aux-header")
+            .debug_selector(|| "aux-header".into())
+            .flex_shrink_0()
+            .w_full()
+            .px(px(theme::SPACE_XS))
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(theme::SPACE_SM))
+            .child(
+                div()
+                    .id("aux-caption")
+                    .debug_selector(|| "aux-caption".into())
+                    .min_w_0()
+                    .flex_1()
+                    .truncate()
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_size(px(self.data.typography.size(12.)))
+                    .text_color(rgb(p.muted))
+                    .child(header_title),
+            );
+        if self.data.workbench.can_switch_auxiliary {
+            header = header.child(
+                div()
+                    .id("aux-mode-switch")
+                    .debug_selector(|| "aux-mode-switch".into())
+                    .aria_label(l.text("wb-aux-mode-label"))
+                    .flex_shrink_0()
+                    .p(px(2.))
+                    .rounded(px(theme::CONTROL_RADIUS))
+                    .bg(self.material.control_bg(p))
+                    .flex()
+                    .items_center()
+                    .gap(px(2.))
+                    .child(self.auxiliary_mode_button(
+                        "aux-mode-directory",
+                        "wb-aux-mode-directory",
+                        is_directory,
+                        AuxiliaryMode::Directory,
+                        p,
+                    ))
+                    .child(self.auxiliary_mode_button(
+                        "aux-mode-lookahead",
+                        "wb-aux-mode-lookahead",
+                        !is_directory,
+                        AuxiliaryMode::Lookahead,
+                        p,
+                    )),
+            );
+        }
+
+        match view {
+            AuxiliaryView::None => None,
+            AuxiliaryView::Directory => {
+                let no_popup = self.data.utility_menu.is_none()
+                    && self.data.browser.is_none()
+                    && self.data.layout_menu.is_none()
+                    && !self.data.start_menu;
+                let hover_bg = self.material.control_hover_bg(p);
+                let pressed_bg = self.material.control_pressed_bg(p);
+                let selection_bg = p
+                    .selection
+                    .resolve(p.sheet_solid, self.material.is_glass())
+                    .color();
+                let generation = self.data.workbench.generation;
+                let mut rows = div().w_full().flex().flex_col().gap(px(2.));
+                for (index, entry) in self.data.workbench.outline.iter().enumerate() {
+                    let title = entry.title.clone().unwrap_or_else(|| {
+                        l.format(
+                            "pb-outline-untitled",
+                            &[("number", (index + 1).to_string())],
+                        )
+                    });
+                    let current = self.data.workbench.current_outline == Some(entry.id);
+                    let reason = entry.issue.map(|issue| {
+                        l.text(match issue {
+                            ferrostage_document::OutlineIssue::Notes => "pb-notes-page",
+                            ferrostage_document::OutlineIssue::Unavailable => {
+                                "pb-outline-unavailable"
+                            }
+                            ferrostage_document::OutlineIssue::External => "pb-outline-external",
+                        })
+                    });
+                    let enabled = !self.data.busy
+                        && entry.issue.is_none()
+                        && entry.page.is_some()
+                        && entry.content_number.is_some();
+                    let detail = if let Some(reason) = reason {
+                        reason.to_owned()
+                    } else if let (Some(content), Some(page)) = (entry.content_number, entry.page) {
+                        l.format(
+                            "pb-outline-pages",
+                            &[
+                                ("content", content.to_string()),
+                                ("page", (page.0 + 1).to_string()),
+                            ],
+                        )
+                    } else {
+                        l.text("pb-outline-unavailable").to_owned()
+                    };
+                    let aria_label = format!(
+                        "{title} · {detail}{}",
+                        if current {
+                            format!(" · {}", l.text("pb-outline-current"))
+                        } else {
+                            String::new()
+                        }
+                    );
+                    let mut row_target = self
+                        .activation_target(
+                            format!("aux-outline-{}", entry.id),
+                            aria_label,
+                            enabled,
+                            Intent::AuxiliaryOutlineJump {
+                                generation,
+                                entry_id: entry.id,
+                            },
+                            p,
+                        )
+                        .aria_selected(current)
+                        .flex_shrink_0();
+                    if let (Some(focus), Some(anchor)) = (
+                        self.aux_outline_focus.get(index),
+                        self.aux_outline_anchors.get(index),
+                    ) {
+                        row_target = row_target
+                            .track_focus(&focus.clone().tab_stop(enabled && no_popup))
+                            .anchor_scroll(Some(anchor.clone()));
+                    }
+                    let row_face = div()
+                        .id(SharedString::from(format!("aux-outline-face-{}", entry.id)))
+                        .w_full()
+                        .min_w_0()
+                        .min_h(px(32.))
+                        .relative()
+                        .pl(px(if entry.depth == 2 { 20. } else { 10. }))
+                        .pr(px(theme::SPACE_SM))
+                        .py(px(6.))
+                        .flex()
+                        .items_center()
+                        .gap(px(theme::SPACE_SM))
+                        .rounded(px(theme::CONTROL_RADIUS))
+                        .bg(if current {
+                            gpui::Hsla::from(selection_bg)
+                        } else {
+                            gpui::transparent_black()
+                        })
+                        .when(enabled, |view| {
+                            view.hover(move |s| s.bg(hover_bg))
+                                .active(move |s| s.bg(pressed_bg))
+                        })
+                        .when(current, |view| {
+                            view.child(
+                                div()
+                                    .id(SharedString::from(format!(
+                                        "aux-outline-active-{}",
+                                        entry.id
+                                    )))
+                                    .debug_selector(move || {
+                                        format!("aux-outline-active-{}", entry.id)
+                                    })
+                                    .absolute()
+                                    .left(px(2.))
+                                    .top(px(6.))
+                                    .bottom(px(6.))
+                                    .w(px(3.))
+                                    .rounded_full()
+                                    .bg(rgb(p.accent)),
+                            )
+                        })
+                        .child(
+                            div()
+                                .min_w_0()
+                                .flex_1()
+                                .flex()
+                                .flex_col()
+                                .gap(px(2.))
+                                .child(
+                                    div()
+                                        .id(SharedString::from(format!(
+                                            "aux-outline-title-{}",
+                                            entry.id
+                                        )))
+                                        .debug_selector(move || {
+                                            format!("aux-outline-title-{}", entry.id)
+                                        })
+                                        .whitespace_normal()
+                                        .text_size(px(self.data.typography.size(13.)))
+                                        .font_weight(if entry.depth == 1 || current {
+                                            gpui::FontWeight::SEMIBOLD
+                                        } else {
+                                            gpui::FontWeight::NORMAL
+                                        })
+                                        .text_color(rgb(if reason.is_some() {
+                                            p.muted
+                                        } else if current {
+                                            p.ink
+                                        } else {
+                                            p.body
+                                        }))
+                                        .child(title),
+                                )
+                                .when_some(reason, |view, reason_text| {
+                                    view.child(
+                                        div()
+                                            .id(SharedString::from(format!(
+                                                "aux-outline-reason-{}",
+                                                entry.id
+                                            )))
+                                            .debug_selector(move || {
+                                                format!("aux-outline-reason-{}", entry.id)
+                                            })
+                                            .whitespace_normal()
+                                            .text_size(px(self.data.typography.size(12.)))
+                                            .text_color(rgb(p.muted))
+                                            .child(reason_text),
+                                    )
+                                }),
+                        )
+                        .when_some(
+                            reason.is_none().then_some(entry.content_number).flatten(),
+                            |view, content| {
+                                view.child(
+                                    div()
+                                        .flex_shrink_0()
+                                        .font(self.data.typography.numeric_font())
+                                        .text_size(px(self.data.typography.size(12.)))
+                                        .font_weight(if current {
+                                            gpui::FontWeight::SEMIBOLD
+                                        } else {
+                                            gpui::FontWeight::NORMAL
+                                        })
+                                        .text_color(rgb(if current {
+                                            p.accent_text
+                                        } else {
+                                            p.muted
+                                        }))
+                                        .child(content.to_string()),
+                                )
+                            },
+                        );
+                    rows = rows.child(row_target.child(row_face));
+                }
+
+                Some(
+                    self.material
+                        .panel(p)
+                        .id("aux-pane")
+                        .debug_selector(|| "aux-pane".into())
+                        .flex_1()
+                        .min_h_0()
+                        .w_full()
+                        .overflow_hidden()
+                        .px(px(theme::SPACE_XS))
+                        .py(px(theme::SPACE_XS))
+                        .flex()
+                        .flex_col()
+                        .gap(px(theme::SPACE_XS))
+                        .child(header)
+                        .when(self.data.workbench.outline_partial, |view| {
+                            view.child(
+                                div()
+                                    .id("aux-outline-partial")
+                                    .debug_selector(|| "aux-outline-partial".into())
+                                    .flex_shrink_0()
+                                    .px(px(theme::SPACE_XS))
+                                    .text_size(px(self.data.typography.size(12.)))
+                                    .text_color(rgb(p.warning))
+                                    .child(l.text("pb-outline-partial")),
+                            )
+                        })
+                        .child(
+                            div()
+                                .id("aux-outline-list")
+                                .debug_selector(|| "aux-outline-list".into())
+                                .flex_1()
+                                .min_h_0()
+                                .w_full()
+                                .overflow_y_scroll()
+                                .track_scroll(&self.aux_outline_scroll)
+                                .child(rows),
+                        )
+                        .into_any_element(),
+                )
+            }
+            AuxiliaryView::Lookahead(_) => Some(
+                self.material
+                    .panel(p)
+                    .id("aux-pane")
+                    .debug_selector(|| "aux-pane".into())
+                    .w_full()
+                    .flex_shrink_1()
+                    .min_h_0()
+                    .max_h(gpui::relative(0.48))
+                    .overflow_hidden()
+                    .px(px(theme::SPACE_XS))
+                    .py(px(theme::SPACE_XS))
+                    .flex()
+                    .flex_col()
+                    .gap(px(theme::SPACE_XS))
+                    .child(header)
+                    .child(
+                        div()
+                            .id("aux-lookahead-frame")
+                            .debug_selector(|| "aux-lookahead-frame".into())
+                            .w_full()
+                            .min_h_0()
+                            .flex_shrink_1()
+                            .aspect_ratio(self.data.workbench.lookahead_aspect)
+                            .rounded(px(theme::WELL_RADIUS))
+                            .overflow_hidden()
+                            .child(self.picture(Surface::Lookahead, false)),
+                    )
+                    .into_any_element(),
+            ),
+        }
     }
     pub(super) fn workbench_panel(
         &mut self,
@@ -1441,8 +1942,8 @@ impl Presenter {
             .flex_1()
             .min_h_0()
             .flex()
-            .when(stacked, |view| view.flex_col())
-            .when(layout != WorkbenchLayout::NotesFirst, |view| {
+            .when(stacked, |view| view.flex_col().gap(px(theme::SPACE_SM)))
+            .when(!stacked && layout == WorkbenchLayout::Standard, |view| {
                 view.gap(px(6.))
             })
             .on_mouse_move(
@@ -1715,8 +2216,8 @@ impl Presenter {
                         cx,
                     ))
                 })
-                .child(
-                    div()
+                .child({
+                    let mut right_column = div()
                         .id("next-notes-pane")
                         .debug_selector(|| "next-notes-pane".into())
                         .relative()
@@ -1731,7 +2232,7 @@ impl Presenter {
                         .when(stacked, |view| view.w_full().flex_1().min_h_0())
                         .flex()
                         .flex_col()
-                        .gap(px(4.))
+                        .gap(px(if previews { theme::SPACE_SM } else { 4. }))
                         .child(
                             canvas(
                                 move |bounds, _, _| next_measure.set(bounds),
@@ -1739,43 +2240,114 @@ impl Presenter {
                             )
                             .absolute()
                             .size_full(),
-                        )
-                        .child(
-                            self.material
-                                .panel(p)
-                                .id("next-pane")
-                                .debug_selector(|| "next-pane".into())
-                                .on_click(cx.listener(|this, event: &gpui::ClickEvent, _, cx| {
-                                    this.advance_on_click(event, cx);
-                                }))
-                                .flex_grow(if previews { 1. } else { (1. - notes).max(0.15) })
-                                .flex_shrink(1.)
-                                .flex_basis(gpui::relative(0.))
-                                .min_h_0()
-                                .flex()
-                                .flex_col()
-                                .child(
+                        );
+                    if previews {
+                        let has_aux = self.data.workbench.auxiliary_view != AuxiliaryView::None;
+                        let has_next = self.data.workbench.has_next;
+                        let next_card = self
+                            .material
+                            .panel(p)
+                            .id("next-pane")
+                            .debug_selector(|| "next-pane".into())
+                            .on_click(cx.listener(|this, event: &gpui::ClickEvent, _, cx| {
+                                this.advance_on_click(event, cx);
+                            }))
+                            .w_full()
+                            .flex_shrink_0()
+                            .when(has_next, |view| {
+                                view.max_h(gpui::relative(if has_aux { 0.48 } else { 0.65 }))
+                            })
+                            .overflow_hidden()
+                            .px(px(theme::SPACE_XS))
+                            .py(px(theme::SPACE_XS))
+                            .flex()
+                            .flex_col()
+                            .gap(px(theme::SPACE_XS))
+                            .child(
+                                div()
+                                    .id("next-caption")
+                                    .debug_selector(|| "next-caption".into())
+                                    .flex_shrink_0()
+                                    .px(px(theme::SPACE_XS))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_size(px(self.data.typography.size(12.)))
+                                    .text_color(rgb(p.muted))
+                                    .child(self.locale.text("wb-next-slide")),
+                            )
+                            .when(has_next, |view| {
+                                view.child(
                                     div()
-                                        .flex_1()
-                                        .min_h_0()
+                                        .id("next-frame")
+                                        .debug_selector(|| "next-frame".into())
                                         .w_full()
-                                        .rounded(px(theme::PANEL_RADIUS))
+                                        .min_h_0()
+                                        .flex_shrink_1()
+                                        .aspect_ratio(self.data.workbench.next_aspect)
+                                        .rounded(px(theme::WELL_RADIUS))
                                         .overflow_hidden()
-                                        .px(px(4.))
+                                        .child(self.picture(Surface::Next, false)),
+                                )
+                            })
+                            .when(!has_next, |view| {
+                                view.child(
+                                    div()
+                                        .id("next-end")
+                                        .debug_selector(|| "next-end".into())
+                                        .w_full()
+                                        .py(px(theme::SPACE_LG))
+                                        .px(px(theme::SPACE_SM))
+                                        .rounded(px(theme::WELL_RADIUS))
+                                        .bg(self.material.well_bg(p))
                                         .flex()
-                                        .flex_col()
-                                        .child(self.pane_caption("wb-next-slide", p))
-                                        .child(
-                                            div()
-                                                .flex_1()
-                                                .min_h_0()
-                                                .mb(px(4.))
-                                                .child(self.picture(Surface::Next, false)),
-                                        ),
-                                ),
-                        )
-                        .when(!previews, |view| {
-                            view.child(self.hairline_split(
+                                        .items_center()
+                                        .justify_center()
+                                        .text_size(px(self.data.typography.size(12.)))
+                                        .text_color(rgb(p.muted))
+                                        .child(self.locale.text("wb-end")),
+                                )
+                            });
+                        right_column = right_column
+                            .child(next_card)
+                            .when_some(self.auxiliary_pane(p), |view, aux| view.child(aux));
+                    } else {
+                        right_column = right_column
+                            .child(
+                                self.material
+                                    .panel(p)
+                                    .id("next-pane")
+                                    .debug_selector(|| "next-pane".into())
+                                    .on_click(cx.listener(
+                                        |this, event: &gpui::ClickEvent, _, cx| {
+                                            this.advance_on_click(event, cx);
+                                        },
+                                    ))
+                                    .flex_grow((1. - notes).max(0.15))
+                                    .flex_shrink(1.)
+                                    .flex_basis(gpui::relative(0.))
+                                    .min_h_0()
+                                    .flex()
+                                    .flex_col()
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_h_0()
+                                            .w_full()
+                                            .rounded(px(theme::PANEL_RADIUS))
+                                            .overflow_hidden()
+                                            .px(px(4.))
+                                            .flex()
+                                            .flex_col()
+                                            .child(self.pane_caption("wb-next-slide", p))
+                                            .child(
+                                                div()
+                                                    .flex_1()
+                                                    .min_h_0()
+                                                    .mb(px(4.))
+                                                    .child(self.picture(Surface::Next, false)),
+                                            ),
+                                    ),
+                            )
+                            .child(self.hairline_split(
                                 "vertical-split",
                                 layout,
                                 super::SplitAxis::Row,
@@ -1783,9 +2355,7 @@ impl Presenter {
                                 p,
                                 cx,
                             ))
-                        })
-                        .when(!previews, |view| {
-                            view.child(
+                            .child(
                                 self.material
                                     .panel(p)
                                     .id("notes-panel")
@@ -1820,9 +2390,10 @@ impl Presenter {
                                                     .child(note_panel),
                                             ),
                                     ),
-                            )
-                        }),
-                )
+                            );
+                    }
+                    right_column
+                })
         };
         let mut view = div()
             .id("workbench")
@@ -1927,6 +2498,23 @@ pub(crate) struct PreferencesProbe {
 }
 #[cfg(all(test, feature = "test-support"))]
 impl Presenter {
+    pub(crate) fn has_texture(&self, surface: Surface) -> bool {
+        self.textures.borrow().frame(surface).is_some()
+    }
+
+    pub(crate) fn focus_aux_outline(
+        &self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(handle) = self.aux_outline_focus.get(index) else {
+            return false;
+        };
+        window.focus(handle, cx);
+        true
+    }
+
     pub(crate) fn preferences_probe(&self) -> PreferencesProbe {
         let data = &self.data.workbench;
         PreferencesProbe {

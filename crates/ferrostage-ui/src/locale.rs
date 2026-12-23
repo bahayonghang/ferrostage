@@ -222,5 +222,17 @@ mod tests {
                 .text("settings-restart-help")
                 .is_empty()
         );
+        for lang in ["zh-CN", "en-US"] {
+            let l = Locale::new(lang);
+            for key in [
+                "wb-aux-directory",
+                "wb-aux-lookahead",
+                "wb-aux-mode-directory",
+                "wb-aux-mode-lookahead",
+                "wb-aux-mode-label",
+            ] {
+                assert!(!l.text(key).is_empty(), "{lang} missing {key}");
+            }
+        }
     }
 }

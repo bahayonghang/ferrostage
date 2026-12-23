@@ -598,6 +598,27 @@ impl Shell {
         cx.notify();
     }
 
+    pub(crate) fn resolve_outline_target(&self, entry_id: usize) -> Option<PhysicalPage> {
+        let page = self.workbench.document.as_ref().and_then(|session| {
+            session
+                .document
+                .outline
+                .iter()
+                .find(|entry| entry.id == entry_id)
+                .filter(|entry| entry.issue.is_none() && entry.content_number.is_some())
+                .and_then(|entry| entry.page)
+        })?;
+        self.state
+            .slide_map()
+            .and_then(|map| map.logical_for(page))
+            .map(|_| page)
+    }
+
+    fn sync_previews_suppression(&mut self) {
+        self.workbench.previews_suppressed =
+            self.crop_needs_confirmation() || self.crop_reload_pending_confirmation();
+    }
+
     fn dismiss_document_warning(&mut self, key: String) {
         let current = crate::presenter::layout_navigation::document_warnings(self);
         if !current.iter().any(|(candidate, _)| candidate == &key) {
@@ -690,6 +711,17 @@ impl Shell {
                 }
             }
             Intent::SurfaceSize(surface, target) => {
+                if surface == crate::workbench::Surface::Lookahead {
+                    self.sync_previews_suppression();
+                    if self.workbench_layout() != crate::workbench::WorkbenchLayout::Previews
+                        || self
+                            .workbench
+                            .lookahead_page(self.state.current_page())
+                            .is_none()
+                    {
+                        return;
+                    }
+                }
                 if self.workbench.surface_targets.get(&surface) != Some(&target) {
                     self.workbench.surface_targets.insert(surface, target);
                 } else {
@@ -719,6 +751,51 @@ impl Shell {
             Intent::BrowserView { id, view } => self.browser_view(id, view),
             Intent::BrowserOutlineJump { id, entry_id } => {
                 self.browser_outline_jump(id, entry_id, cx)
+            }
+            Intent::AuxiliaryMode(mode)
+                if !self.busy()
+                    && self.modal.is_none()
+                    && self.contextual.is_none()
+                    && self.workbench_layout() == crate::workbench::WorkbenchLayout::Previews =>
+            {
+                let has_directory = self
+                    .workbench
+                    .document
+                    .as_ref()
+                    .is_some_and(|session| !session.document.outline.is_empty());
+                let has_lookahead = self
+                    .workbench
+                    .document
+                    .as_ref()
+                    .and_then(|session| {
+                        crate::workbench::lookahead_step(
+                            &session.document.slide_map,
+                            self.state.current_page(),
+                        )
+                    })
+                    .is_some();
+                if has_directory && has_lookahead && self.workbench.auxiliary_mode != mode {
+                    self.workbench.auxiliary_mode = mode;
+                    if mode == crate::workbench::AuxiliaryMode::Directory {
+                        self.workbench.retire_lookahead();
+                    }
+                    self.update_render();
+                }
+            }
+            Intent::AuxiliaryOutlineJump {
+                generation,
+                entry_id,
+            } if !self.busy()
+                && self.modal.is_none()
+                && self.contextual.is_none()
+                && self.pending.is_none()
+                && self.state.stage() != SessionStage::Idle
+                && self.workbench_layout() == crate::workbench::WorkbenchLayout::Previews
+                && generation == self.state.generation() =>
+            {
+                if let Some(page) = self.resolve_outline_target(entry_id) {
+                    self.apply(Command::JumpTo(page), cx);
+                }
             }
             Intent::BrowserEdit { id, edit } => self.edit_browser(id, edit),
             Intent::BrowserJump { id, page } if self.workbench.grid => {
@@ -1090,7 +1167,10 @@ impl Shell {
                 self.workbench.page_number_mode = crate::workbench::PageNumberMode::Content;
                 self.workbench.browser_view = crate::workbench::BrowserView::Thumbnails;
                 self.workbench.previews_ratio = None;
+                self.workbench.auxiliary_mode = crate::workbench::AuxiliaryMode::Directory;
+                self.workbench.retire_lookahead();
                 self.workbench.document = Some(session);
+                self.sync_previews_suppression();
                 if old.0 != 0
                     && let Ok(worker) = &self.renderer
                 {
@@ -1696,6 +1776,9 @@ impl Shell {
         self.path = None;
         self.reset_crop_session();
         self.workbench.document = None;
+        self.workbench.auxiliary_mode = crate::workbench::AuxiliaryMode::Directory;
+        self.workbench.previews_suppressed = false;
+        self.workbench.retire_lookahead();
         self.workbench.clear_frames();
         if let Err(error) = self.replace_pdf_watch(&self.settings.settings.hot_reload.clone()) {
             self.warnings.push(error);
@@ -2305,6 +2388,7 @@ impl Shell {
 
     fn update_render(&mut self) {
         self.poll_crop();
+        self.sync_previews_suppression();
         if !self.reload_blocks_render()
             && let Ok(worker) = &self.renderer
         {
@@ -4201,6 +4285,9 @@ mod tests {
     include!("shell/presenter_time_tests.rs");
     include!("shell/outline_tests.rs");
     include!("shell/presenter_layout_tests.rs");
+    mod previews_layout_tests {
+        include!("shell/previews_layout_tests.rs");
+    }
     include!("shell/timed_playback_tests.rs");
     include!("shell/projection_status_tests.rs");
     include!("shell/home_preview_tests.rs");

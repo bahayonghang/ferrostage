@@ -213,6 +213,10 @@ pub(crate) struct Presenter {
     browser_outline_focus: Vec<FocusHandle>,
     browser_outline_anchors: Vec<gpui::ScrollAnchor>,
     browser_outline_scroll: gpui::ScrollHandle,
+    aux_outline_focus: Vec<FocusHandle>,
+    aux_outline_anchors: Vec<gpui::ScrollAnchor>,
+    aux_outline_scroll: gpui::ScrollHandle,
+    had_aux_current_outline: Option<usize>,
     had_browser_view: Option<crate::workbench::BrowserView>,
     had_outline_focus: Option<usize>,
     progress_focus: FocusHandle,
@@ -613,6 +617,10 @@ impl Presenter {
             browser_outline_focus: Vec::new(),
             browser_outline_anchors: Vec::new(),
             browser_outline_scroll: gpui::ScrollHandle::new(),
+            aux_outline_focus: Vec::new(),
+            aux_outline_anchors: Vec::new(),
+            aux_outline_scroll: gpui::ScrollHandle::new(),
+            had_aux_current_outline: None,
             had_browser_view: None,
             had_outline_focus: None,
             progress_focus,
@@ -1242,6 +1250,7 @@ impl Render for Presenter {
             crate::workbench::Surface::Current => 0,
             crate::workbench::Surface::Media(_) => 1,
             crate::workbench::Surface::Next => 2,
+            crate::workbench::Surface::Lookahead => 3,
             crate::workbench::Surface::Notes(_) => 3,
             crate::workbench::Surface::Thumbnail(_) => 3,
             _ => 4,
@@ -1260,6 +1269,7 @@ impl Render for Presenter {
             crate::workbench::Surface::Current => 0,
             crate::workbench::Surface::Media(_) => 1,
             crate::workbench::Surface::Next => 2,
+            crate::workbench::Surface::Lookahead => 3,
             crate::workbench::Surface::Notes(_) => 3,
             _ => 4,
         });
@@ -1274,6 +1284,7 @@ impl Render for Presenter {
             crate::workbench::Surface::Current => 0,
             crate::workbench::Surface::Media(_) => 1,
             crate::workbench::Surface::Next => 2,
+            crate::workbench::Surface::Lookahead => 3,
             crate::workbench::Surface::Notes(_) => 3,
             _ => 3,
         });
@@ -1303,6 +1314,31 @@ impl Render for Presenter {
                 .map(|_| gpui::ScrollAnchor::for_handle(self.browser_outline_scroll.clone()))
                 .collect();
             self.had_outline_focus = None;
+        }
+        let aux_outline_count = self.data.workbench.outline.len();
+        if self.aux_outline_focus.len() != aux_outline_count {
+            self.aux_outline_focus = (0..aux_outline_count).map(|_| cx.focus_handle()).collect();
+            self.aux_outline_anchors = (0..aux_outline_count)
+                .map(|_| gpui::ScrollAnchor::for_handle(self.aux_outline_scroll.clone()))
+                .collect();
+            self.had_aux_current_outline = None;
+        }
+        if self.data.workbench.auxiliary_view == crate::workbench::AuxiliaryView::Directory
+            && self.data.workbench.current_outline != self.had_aux_current_outline
+        {
+            self.had_aux_current_outline = self.data.workbench.current_outline;
+            if let Some(current_id) = self.data.workbench.current_outline
+                && let Some(index) = self
+                    .data
+                    .workbench
+                    .outline
+                    .iter()
+                    .position(|entry| entry.id == current_id)
+            {
+                self.aux_outline_anchors[index].scroll_to(window, cx);
+            }
+        } else if self.data.workbench.auxiliary_view != crate::workbench::AuxiliaryView::Directory {
+            self.had_aux_current_outline = None;
         }
         if browser_id != self.had_browser {
             // Thumbnail indexes acquire a new page meaning across browser identities.
@@ -1679,11 +1715,12 @@ impl Render for Presenter {
                 .relative()
                 .flex_1()
                 .min_h_0()
-                .p(px(if stage == SessionStage::Presenting {
-                    6.
+                .py(px(if stage == SessionStage::Presenting {
+                    theme::SPACE_SM
                 } else {
-                    12.
+                    theme::SPACE_MD
                 }))
+                .px(px(0.))
                 .gap(px(8.))
                 .flex()
                 .flex_col()
