@@ -36,9 +36,13 @@ For the existing10-14-presenter-v0.3 tree, the2026-10-15 user decision in `.trel
 `just ci` uses default features. Presenter code is behind `gpui`, so that recipe does not compile it. Also run:
 
 ```text
+cargo test -p ferrostage-ui --test style_guard --locked
 cargo clippy -p ferrostage-ui --features test-support --all-targets --locked -- -D warnings
 cargo test -p ferrostage-ui --features test-support --lib --locked
+just check-shell
 ```
+
+Validate root `DESIGN.md` strictly with Design Atlas (`design_catalog.py validate --root . --strict`). Note that `slop_check.mjs` scans web-asset extensions only and returns exit code `2` on pure Rust GPUI directories (`crates/ferrostage-ui/src`); treat exit `2` as mechanical gates not run (never a pass) and evaluate the manual anti-slop checklist alongside interactive Windows 11 (`build >= 22621`) Track A/B native captures. Remote Linux GPUI compilation is covered by the `linux-gpui` CI job; macOS (`cfg(target_os = "macos")`) GPUI compilation/vibrancy and Linux desktop native visual rendering remain unverified when running on a Windows-only host.
 
 `VisualTestContext::debug_bounds` only returns elements that set `.debug_selector`. `.id()` alone records nothing. `window.draw` clears the next frame's debug map before paint.
 

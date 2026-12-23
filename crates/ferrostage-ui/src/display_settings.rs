@@ -618,7 +618,11 @@ pub(crate) mod view {
                 .w(px(rect_w))
                 .h(px(rect_h))
                 .border_1()
-                .border_color(rgb(if actual { p.focus } else { p.border }))
+                .border_color(if actual {
+                    rgb(p.focus)
+                } else {
+                    view.control_edge_color(p)
+                })
                 .bg(rgb(p.raised))
                 .flex()
                 .flex_col()

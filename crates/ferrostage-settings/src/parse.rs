@@ -9,7 +9,7 @@ use toml::Value;
 use tracing::warn;
 
 use crate::error::{SettingsError, brief_display};
-use crate::schema::{SCHEMA_VERSION, SECTION_NAMES, Settings};
+use crate::schema::{Backdrop, SCHEMA_VERSION, SECTION_NAMES, Settings};
 
 mod controls;
 mod legacy;
@@ -82,13 +82,26 @@ enum DocumentVersion {
 ///
 /// Returns [`SettingsError::Toml`] when `text` is not a TOML document.
 pub fn from_toml(text: &str) -> Result<LoadOutcome, SettingsError> {
+    from_toml_with_default_backdrop(text, Backdrop::platform_default())
+}
+
+/// Parse settings from a TOML document using an explicit host-resolved default
+/// [`Backdrop`] for missing `general.backdrop` keys and legacy `glass_effect = true`.
+///
+/// # Errors
+///
+/// Returns [`SettingsError::Toml`] when `text` is not a TOML document.
+pub fn from_toml_with_default_backdrop(
+    text: &str,
+    default_backdrop: Backdrop,
+) -> Result<LoadOutcome, SettingsError> {
     let table = text
         .parse::<toml::Table>()
         .map_err(|error| SettingsError::Toml(brief_display(&error)))?;
-    Ok(outcome_from_table(table))
+    Ok(outcome_from_table(table, default_backdrop))
 }
 
-fn outcome_from_table(table: toml::Table) -> LoadOutcome {
+fn outcome_from_table(table: toml::Table, default_backdrop: Backdrop) -> LoadOutcome {
     let mut warnings = Vec::new();
     let version = classify_version(&table, &mut warnings);
     let legacy = matches!(version, DocumentVersion::ImplicitV1);
@@ -114,7 +127,12 @@ fn outcome_from_table(table: toml::Table) -> LoadOutcome {
                 )
             }),
         },
-        general: parse_general(section(&table, "general", &mut warnings), &mut warnings),
+        general: parse_general(
+            section(&table, "general", &mut warnings),
+            default_backdrop,
+            &mut warnings,
+            &mut consumed_legacy_keys,
+        ),
         display: parse_display(section(&table, "display", &mut warnings), &mut warnings),
         presenter: parse_presenter(section(&table, "presenter", &mut warnings), &mut warnings),
         timer: parse_timer(section(&table, "timer", &mut warnings), &mut warnings),

@@ -1,179 +1,430 @@
-//! Self-contained airy frosted glass material engine for the presenter.
-//! Windows remain `Opaque`; L0 ambient blobs, L1 glass sheets, translucent wells,
-//! and L2 overlays are painted with GPUI primitives independently of OS blur.
-use crate::theme::{self, Palette, Tint};
+//! OS-native System Backdrop material engine (`style:native-glass`, `ADR-012`).
+//!
+//! Resolves window backdrop appearance, root fill, and translucent vs. opaque
+//! token sets through the deterministic R1 priority chain without `unsafe` code:
+//! 1. OS High Contrast -> Solid Fallback (`Opaque`, `alpha == 1.0`)
+//! 2. OLED Pure Black (`Theme::Black`) -> Solid Fallback (`#000000`, `alpha == 1.0`)
+//! 3. User `Backdrop::Solid` or OS Reduce Transparency -> Solid Fallback
+//! 4. Unsupported host OS / Windows `< 22621` / unknown build (`None`) / Linux -> Solid Fallback
+//! 5. Valid cross-platform backdrop enum unsupported on this host -> preserve preference + Solid Fallback
+//! 6. Windows polarity mismatch (pinned Light/Dark opposite OS appearance) -> Solid Fallback
+//! 7. Windows `>= 22621` (`MicaBackdrop` / `MicaAltBackdrop`) or macOS (`Blurred` vibrancy) -> transparent root + Surface Wash
+//!
+//! L1 panels and L2 floating overlays carry no outer drop shadows or `ground_shadow`
+//! child layers; all L2 overlays paint opaque (`alpha == 1.0`) with a 1px border.
+use crate::theme::{self, Palette};
+use ferrostage_settings::{Backdrop, Theme};
 use gpui::{
-    Background, BoxShadow, Div, Image, ImageFormat, ObjectFit, Rgba, Window,
-    WindowBackgroundAppearance, div, img, linear_color_stop, linear_gradient, point, prelude::*,
-    px, relative, rgb,
+    Background, Div, Rgba, Window, WindowBackgroundAppearance, div, linear_color_stop,
+    linear_gradient, prelude::*, px, rgb,
 };
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-const BLOB_FADE: f32 = 0.70;
-const BLOB_GEOMETRY: [(f32, f32, f32, f32); 3] = [
-    (0.12, 0.06, 42.0 * 16.0, 32.0 * 16.0),
-    (0.92, 0.96, 40.0 * 16.0, 32.0 * 16.0),
-    (0.82, 0.10, 30.0 * 16.0, 24.0 * 16.0),
-];
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum Surface {
-    #[default]
-    Disabled,
-    Reduced,
-    AiryGlass,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum HostPlatform {
+    Windows,
+    MacOs,
+    Linux,
 }
 
-impl Surface {
-    fn resolve(requested: bool, system_allows: bool) -> Self {
-        if !requested {
-            Self::Disabled
-        } else if system_allows {
-            Self::AiryGlass
+impl HostPlatform {
+    pub(crate) const fn current() -> Self {
+        if cfg!(target_os = "windows") {
+            Self::Windows
+        } else if cfg!(target_os = "macos") {
+            Self::MacOs
         } else {
-            Self::Reduced
+            Self::Linux
+        }
+    }
+}
+
+/// Independent OS accessibility restrictions probed on a 2-second throttle.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct AccessibilityFlags {
+    pub high_contrast: bool,
+    pub reduce_transparency: bool,
+}
+
+/// Injectable host + accessibility + polarity snapshot used by both the R1
+/// material resolver and General settings option filtering.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct HostPolicy {
+    pub platform: HostPlatform,
+    pub windows_build: Option<u32>,
+    pub system_dark: bool,
+    pub high_contrast: bool,
+    pub reduce_transparency: bool,
+}
+
+impl HostPolicy {
+    /// Shared single source of truth for OS-stratified backdrop options.
+    /// Both the material engine and General settings consult this method,
+    /// delegating Windows eligibility to `ferrostage_platform::windows_build_allows_mica`.
+    pub(crate) const fn supported_backdrops(self) -> &'static [Backdrop] {
+        match self.platform {
+            HostPlatform::Windows => {
+                if ferrostage_platform::windows_build_allows_mica(self.windows_build) {
+                    &[Backdrop::Mica, Backdrop::MicaAlt, Backdrop::Solid]
+                } else {
+                    &[]
+                }
+            }
+            HostPlatform::MacOs => &[Backdrop::Vibrancy, Backdrop::Solid],
+            HostPlatform::Linux => &[],
         }
     }
 
-    const fn status_key(self) -> &'static str {
-        match self {
-            Self::Disabled => "settings-glass-disabled",
-            Self::Reduced => "settings-glass-system",
-            Self::AiryGlass => "settings-glass-airy",
+    pub(crate) const fn supports_backdrop_picker(self) -> bool {
+        !self.supported_backdrops().is_empty()
+    }
+}
+
+/// Test-only host policy override for deterministic headless GPUI integration tests.
+#[cfg(all(test, feature = "test-support"))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct MaterialHostOverride {
+    pub platform: HostPlatform,
+    pub windows_build: Option<u32>,
+    pub high_contrast: bool,
+    pub reduce_transparency: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum EffectiveMaterial {
+    Mica,
+    MicaAlt,
+    Vibrancy,
+    #[default]
+    Solid,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum FallbackReason {
+    None,
+    HighContrast,
+    OledPureBlack,
+    #[default]
+    UserSolid,
+    ReduceTransparency,
+    UnsupportedHost,
+    UnsupportedBackdrop,
+    PolarityMismatch,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct ResolvedMaterial {
+    pub effective: EffectiveMaterial,
+    pub reason: FallbackReason,
+    pub window_background: WindowBackgroundAppearance,
+    pub transparent_root: bool,
+    pub opaque_tokens: bool,
+}
+
+impl Default for ResolvedMaterial {
+    fn default() -> Self {
+        Self::solid(FallbackReason::UserSolid)
+    }
+}
+
+impl ResolvedMaterial {
+    const fn solid(reason: FallbackReason) -> Self {
+        Self {
+            effective: EffectiveMaterial::Solid,
+            reason,
+            window_background: WindowBackgroundAppearance::Opaque,
+            transparent_root: false,
+            opaque_tokens: true,
         }
     }
+
+    /// Evaluate the R1 priority chain (first match wins).
+    pub(crate) const fn resolve(theme: Theme, requested: Backdrop, policy: HostPolicy) -> Self {
+        // Priority 1: System High Contrast unconditionally forces Solid Fallback.
+        if policy.high_contrast {
+            return Self::solid(FallbackReason::HighContrast);
+        }
+        // Priority 2: OLED Pure Black unconditionally forces `#000000` Solid Fallback.
+        if matches!(theme, Theme::Black) {
+            return Self::solid(FallbackReason::OledPureBlack);
+        }
+        // Priority 3: Explicit user Solid or system Reduce Transparency.
+        if matches!(requested, Backdrop::Solid) {
+            return Self::solid(FallbackReason::UserSolid);
+        }
+        if policy.reduce_transparency {
+            return Self::solid(FallbackReason::ReduceTransparency);
+        }
+        // Priority 4: Host OS / build does not support any native backdrop.
+        if !policy.supports_backdrop_picker() {
+            return Self::solid(FallbackReason::UnsupportedHost);
+        }
+        // Priority 5: Valid cross-platform backdrop enum not supported on this host.
+        match (policy.platform, requested) {
+            (HostPlatform::Windows, Backdrop::Mica | Backdrop::MicaAlt) => {
+                // Priority 6: Windows polarity mismatch fallback (`ADR-012`, zero-unsafe).
+                let polarity_mismatch = matches!(
+                    (theme, policy.system_dark),
+                    (Theme::Light, true) | (Theme::Dark, false)
+                );
+                if polarity_mismatch {
+                    return Self::solid(FallbackReason::PolarityMismatch);
+                }
+                // Priority 7 (Windows >= 22621): Native Mica / Mica Alt.
+                // Never exposes `WindowBackgroundAppearance::Blurred` on Windows.
+                match requested {
+                    Backdrop::Mica => Self {
+                        effective: EffectiveMaterial::Mica,
+                        reason: FallbackReason::None,
+                        window_background: WindowBackgroundAppearance::MicaBackdrop,
+                        transparent_root: true,
+                        opaque_tokens: false,
+                    },
+                    Backdrop::MicaAlt => Self {
+                        effective: EffectiveMaterial::MicaAlt,
+                        reason: FallbackReason::None,
+                        window_background: WindowBackgroundAppearance::MicaAltBackdrop,
+                        transparent_root: true,
+                        opaque_tokens: false,
+                    },
+                    Backdrop::Vibrancy | Backdrop::Solid => {
+                        Self::solid(FallbackReason::UnsupportedBackdrop)
+                    }
+                }
+            }
+            (HostPlatform::MacOs, Backdrop::Vibrancy) => Self {
+                effective: EffectiveMaterial::Vibrancy,
+                reason: FallbackReason::None,
+                window_background: WindowBackgroundAppearance::Blurred,
+                transparent_root: true,
+                opaque_tokens: false,
+            },
+            _ => Self::solid(FallbackReason::UnsupportedBackdrop),
+        }
+    }
+
+    pub(crate) const fn status_key(self) -> &'static str {
+        match (self.effective, self.reason) {
+            (EffectiveMaterial::Mica, _) => "settings-backdrop-active-mica",
+            (EffectiveMaterial::MicaAlt, _) => "settings-backdrop-active-mica-alt",
+            (EffectiveMaterial::Vibrancy, _) => "settings-backdrop-active-vibrancy",
+            (EffectiveMaterial::Solid, FallbackReason::HighContrast) => {
+                "settings-backdrop-fallback-high-contrast"
+            }
+            (EffectiveMaterial::Solid, FallbackReason::OledPureBlack) => {
+                "settings-backdrop-fallback-oled"
+            }
+            (EffectiveMaterial::Solid, FallbackReason::ReduceTransparency) => {
+                "settings-backdrop-fallback-reduce-transparency"
+            }
+            (EffectiveMaterial::Solid, FallbackReason::UnsupportedHost) => {
+                "settings-backdrop-fallback-unsupported-host"
+            }
+            (EffectiveMaterial::Solid, FallbackReason::UnsupportedBackdrop) => {
+                "settings-backdrop-fallback-unsupported-backdrop"
+            }
+            (EffectiveMaterial::Solid, FallbackReason::PolarityMismatch) => {
+                "settings-backdrop-fallback-polarity-mismatch"
+            }
+            (EffectiveMaterial::Solid, FallbackReason::UserSolid | FallbackReason::None) => {
+                "settings-backdrop-solid-user"
+            }
+        }
+    }
+}
+
+#[cfg(all(test, feature = "test-support"))]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct MaterialProbe {
+    pub effective: EffectiveMaterial,
+    pub reason: FallbackReason,
+    pub status_key: &'static str,
+    pub window_background: WindowBackgroundAppearance,
+    pub transparent_root: bool,
+    pub root_fill: u32,
+    pub palette_is_dark: bool,
+    pub palette_is_oled: bool,
+    pub palette_is_opaque: bool,
 }
 
 #[derive(Default)]
 pub(super) struct Material {
-    surface: Surface,
-    policy: Option<(Instant, bool)>,
-    opaque_ensured: bool,
-    blob_cache: Option<(bool, [Arc<Image>; 3])>,
+    resolved: ResolvedMaterial,
+    last_policy: Option<HostPolicy>,
+    a11y_cache: Option<(Instant, AccessibilityFlags)>,
+    last_applied_appearance: Option<WindowBackgroundAppearance>,
+    #[cfg(all(test, feature = "test-support"))]
+    last_palette: Option<Palette>,
 }
 
 impl Material {
-    pub(super) fn update(&mut self, requested: bool, window: &Window) {
-        self.update_with(requested, system_allows_glass, |appearance| {
-            window.set_background_appearance(appearance)
-        });
+    pub(super) fn update(
+        &mut self,
+        theme: Theme,
+        requested: Backdrop,
+        system_dark: bool,
+        #[cfg(all(test, feature = "test-support"))] host_override: Option<MaterialHostOverride>,
+        window: &Window,
+    ) {
+        #[cfg(all(test, feature = "test-support"))]
+        if let Some(ov) = host_override {
+            let policy = HostPolicy {
+                platform: ov.platform,
+                windows_build: ov.windows_build,
+                system_dark,
+                high_contrast: ov.high_contrast,
+                reduce_transparency: ov.reduce_transparency,
+            };
+            self.update_with(
+                theme,
+                requested,
+                policy.platform,
+                policy.windows_build,
+                system_dark,
+                || AccessibilityFlags {
+                    high_contrast: ov.high_contrast,
+                    reduce_transparency: ov.reduce_transparency,
+                },
+                true,
+                |appearance| window.set_background_appearance(appearance),
+            );
+            return;
+        }
+
+        let platform = HostPlatform::current();
+        let windows_build = ferrostage_platform::windows_build_number();
+        self.update_with(
+            theme,
+            requested,
+            platform,
+            windows_build,
+            system_dark,
+            probe_system_accessibility,
+            false,
+            |appearance| window.set_background_appearance(appearance),
+        );
     }
 
-    fn update_with<P, A>(&mut self, requested: bool, mut probe_system: P, mut apply_appearance: A)
-    where
-        P: FnMut() -> bool,
+    #[allow(clippy::too_many_arguments)]
+    fn update_with<P, A>(
+        &mut self,
+        theme: Theme,
+        requested: Backdrop,
+        platform: HostPlatform,
+        windows_build: Option<u32>,
+        system_dark: bool,
+        mut probe_a11y: P,
+        bypass_throttle: bool,
+        mut apply_appearance: A,
+    ) where
+        P: FnMut() -> AccessibilityFlags,
         A: FnMut(WindowBackgroundAppearance),
     {
-        if !self.opaque_ensured {
-            apply_appearance(WindowBackgroundAppearance::Opaque);
-            self.opaque_ensured = true;
+        // The OS can toggle high contrast or reduced transparency without firing
+        // appearance notifications. Bound native probes independently of frame rate.
+        let should_probe = bypass_throttle
+            || self
+                .a11y_cache
+                .is_none_or(|(at, _)| at.elapsed() >= Duration::from_secs(2));
+        if should_probe {
+            self.a11y_cache = Some((Instant::now(), probe_a11y()));
         }
-        // The OS can change reduced transparency or high contrast without firing
-        // appearance changes. Bound native queries independently of frame rate.
-        if requested
-            && self
-                .policy
-                .is_none_or(|(at, _)| at.elapsed() >= Duration::from_secs(2))
-        {
-            self.policy = Some((Instant::now(), probe_system()));
+        let flags = self.a11y_cache.map(|(_, flags)| flags).unwrap_or_default();
+        let policy = HostPolicy {
+            platform,
+            windows_build,
+            system_dark,
+            high_contrast: flags.high_contrast,
+            reduce_transparency: flags.reduce_transparency,
+        };
+        let resolved = ResolvedMaterial::resolve(theme, requested, policy);
+        if self.last_applied_appearance != Some(resolved.window_background) {
+            apply_appearance(resolved.window_background);
+            self.last_applied_appearance = Some(resolved.window_background);
         }
-        let system_allows = self.policy.is_some_and(|(_, allowed)| allowed);
-        self.surface = Surface::resolve(requested, system_allows);
+        self.last_policy = Some(policy);
+        self.resolved = resolved;
     }
 
     pub(super) fn status_key(&self) -> &'static str {
-        self.surface.status_key()
+        self.resolved.status_key()
     }
 
     pub(super) fn is_glass(&self) -> bool {
-        self.surface == Surface::AiryGlass
+        self.resolved.transparent_root
     }
 
-    fn ensure_blobs(&mut self, p: Palette) -> &[Arc<Image>; 3] {
-        let needs_rebuild = self
-            .blob_cache
-            .as_ref()
-            .is_none_or(|(is_dark, _)| *is_dark != p.is_dark);
-        if needs_rebuild {
-            let blobs = [
-                blob_svg(p.blobs[0], BLOB_FADE),
-                blob_svg(p.blobs[1], BLOB_FADE),
-                blob_svg(p.blobs[2], BLOB_FADE),
-            ];
-            self.blob_cache = Some((p.is_dark, blobs));
-        }
-        &self.blob_cache.as_ref().expect("blob cache populated").1
+    pub(super) fn uses_opaque_tokens(&self) -> bool {
+        self.resolved.opaque_tokens
     }
 
-    /// Full-bleed opaque 160deg window field gradient.
-    pub(super) fn field(&self, p: Palette) -> Background {
-        linear_gradient(
-            160.,
-            linear_color_stop(rgb(p.field_top), 0.),
-            linear_color_stop(rgb(p.field_bottom), 1.),
+    pub(super) fn supported_backdrops(&self) -> &'static [Backdrop] {
+        self.last_policy.map_or_else(
+            || {
+                HostPolicy {
+                    platform: HostPlatform::current(),
+                    windows_build: ferrostage_platform::windows_build_number(),
+                    system_dark: false,
+                    high_contrast: false,
+                    reduce_transparency: false,
+                }
+                .supported_backdrops()
+            },
+            HostPolicy::supported_backdrops,
         )
     }
 
-    /// L0 full-bleed backdrop: warm gradient plus up to 3 cached SVG ambient blobs
-    /// when airy glass is active, or pure solid gradient in solid fallback.
-    pub(super) fn field_backdrop(&mut self, p: Palette) -> Div {
-        let field = self.field(p);
-        let glass = self.is_glass();
-        let mut backdrop = div().absolute().inset_0().overflow_hidden().bg(field);
-        if glass {
-            let blobs = self.ensure_blobs(p);
-            for (image, (x, y, rx, ry)) in blobs.iter().zip(BLOB_GEOMETRY) {
-                backdrop = backdrop.child(
-                    div()
-                        .absolute()
-                        .size(px(0.0))
-                        .left(relative(x))
-                        .top(relative(y))
-                        .child(
-                            img(image.clone())
-                                .absolute()
-                                .left(px(-rx))
-                                .top(px(-ry))
-                                .w(px(2.0 * rx))
-                                .h(px(2.0 * ry))
-                                .object_fit(ObjectFit::Fill),
-                        ),
-                );
-            }
-        }
-        backdrop
+    pub(super) fn supports_backdrop_picker(&self) -> bool {
+        !self.supported_backdrops().is_empty()
     }
 
-    /// One L1 glass paper surface: 1px edge, 1px top inner highlight, and a
-    /// clipped bottom negative-spread shadow when airy glass is active; clean
-    /// `sheet_solid` + 1px `hairline` border without highlight or shadow in solid
-    /// fallback. Callers must NOT attach `overflow_hidden()` directly to this
-    /// outer element.
-    pub(super) fn panel(&self, p: Palette) -> Div {
-        let glass = self.is_glass();
-        let (fill, edge) = if glass {
-            (p.sheet.color(), p.sheet_edge.color())
+    #[cfg(all(test, feature = "test-support"))]
+    pub(super) fn record_palette(&mut self, p: Palette) {
+        self.last_palette = Some(p);
+    }
+
+    #[cfg(all(test, feature = "test-support"))]
+    pub(super) fn probe(&self) -> MaterialProbe {
+        let p = self.last_palette.unwrap_or(theme::LIGHT_OPAQUE);
+        MaterialProbe {
+            effective: self.resolved.effective,
+            reason: self.resolved.reason,
+            status_key: self.resolved.status_key(),
+            window_background: self.resolved.window_background,
+            transparent_root: self.resolved.transparent_root,
+            root_fill: p.window_bg,
+            palette_is_dark: p.is_dark,
+            palette_is_oled: p.is_oled,
+            palette_is_opaque: p.is_opaque,
+        }
+    }
+
+    /// L0 root backdrop: transparent over an active OS System Backdrop so Mica /
+    /// Mica Alt / macOS vibrancy shows through; solid `window_bg` (`#F3F3F3` /
+    /// `#202020` / `#000000`) under Solid Fallback or OLED Pure Black.
+    pub(super) fn field_backdrop(&self, p: Palette) -> Div {
+        let fill: gpui::Fill = if self.resolved.transparent_root {
+            gpui::transparent_black().into()
         } else {
-            (rgb(p.sheet_solid), p.hairline.color())
+            rgb(p.window_bg).into()
         };
-        let mut surface = div()
-            .rounded(px(theme::PANEL_RADIUS))
-            .bg(fill)
-            .border_1()
-            .border_color(edge);
-        if let Some((highlight, shadow)) = panel_decoration(p, glass) {
-            surface = surface
-                .shadow(vec![highlight])
-                .child(ground_shadow(shadow, theme::PANEL_RADIUS));
-        }
-        surface
+        div().absolute().inset_0().bg(fill)
     }
 
-    /// L2 floating overlay: high-opacity overlay fill, 1px edge, top highlight,
-    /// and a deeper clipped bottom drop shadow.
+    /// One L1 neutral Surface Wash panel: 8px desktop radius, 1px hairline border,
+    /// zero outer drop shadow and zero shadow child layers.
+    pub(super) fn panel(&self, p: Palette) -> Div {
+        div()
+            .rounded(px(theme::PANEL_RADIUS))
+            .bg(p.sheet.color())
+            .border_1()
+            .border_color(p.sheet_edge.color())
+    }
+
+    /// L2 floating overlay (menus, popovers, page browser, tooltips, notices):
+    /// always opaque (`alpha == 1.0`), 1px border, empty `box_shadow`, zero shadow child.
     pub(super) fn floating(&self, p: Palette) -> Div {
-        floating_surface(p, self.is_glass())
+        floating_surface(p)
     }
 
     pub(super) fn well_bg(&self, p: Palette) -> Rgba {
@@ -196,11 +447,15 @@ impl Material {
             .color()
     }
 
-    pub(super) fn hairline_color(&self, p: Palette) -> Rgba {
-        p.hairline.color()
+    pub(super) fn control_edge_color(&self, p: Palette) -> Rgba {
+        p.control_edge.resolve(p.window_bg, self.is_glass()).color()
     }
 
-    /// Shallow highlight on the shared header glass, above the inset wall clock.
+    pub(super) fn hairline_color(&self, p: Palette) -> Rgba {
+        p.hairline.resolve(p.window_bg, self.is_glass()).color()
+    }
+
+    /// Shallow highlight on the shared header timer readout.
     pub(super) fn readout(&self, p: Palette) -> Background {
         let (top, base) = if self.is_glass() {
             (theme::READOUT_TOP_ALPHA, theme::READOUT_BASE_ALPHA)
@@ -220,11 +475,11 @@ impl Material {
         self.panel(p)
             .flex_shrink_0()
             .min_h(px(theme::CONTROL))
-            .px(px(12.))
-            .py(px(4.))
+            .px(px(theme::SPACE_MD))
+            .py(px(theme::SPACE_XS))
             .flex()
             .items_center()
-            .gap(px(8.))
+            .gap(px(theme::SPACE_SM))
             .child(
                 div()
                     .size(px(8.))
@@ -236,21 +491,9 @@ impl Material {
 
     #[cfg(test)]
     fn expire_policy_for_test(&mut self) {
-        if let Some((_, allowed)) = self.policy {
-            self.policy = Some((Instant::now() - Duration::from_secs(3), allowed));
+        if let Some((_, flags)) = self.a11y_cache {
+            self.a11y_cache = Some((Instant::now() - Duration::from_secs(3), flags));
         }
-    }
-
-    #[cfg(test)]
-    fn cached_blobs(&self) -> Option<&[Arc<Image>; 3]> {
-        self.blob_cache.as_ref().map(|(_, blobs)| blobs)
-    }
-
-    #[cfg(all(test, feature = "test-support"))]
-    pub(super) fn blob_ids(&self) -> Option<[u64; 3]> {
-        self.blob_cache
-            .as_ref()
-            .map(|(_, blobs)| [blobs[0].id(), blobs[1].id(), blobs[2].id()])
     }
 }
 
@@ -258,351 +501,414 @@ pub(super) fn well_bg_for(p: Palette, glass: bool) -> Rgba {
     p.well.resolve(p.sheet_solid, glass).color()
 }
 
-fn panel_decoration(p: Palette, glass: bool) -> Option<(BoxShadow, BoxShadow)> {
-    glass.then(|| {
-        (
-            top_highlight(p.sheet_highlight),
-            soft_shadow(p.sheet_shadow, 12.0, 40.0, -16.0),
-        )
-    })
-}
-
-pub(super) fn floating_surface(p: Palette, glass: bool) -> Div {
-    let fill = if glass {
-        p.overlay.color()
-    } else {
-        rgb(p.overlay_solid)
-    };
+/// Shared L2 floating overlay builder: strictly opaque (`alpha == 1.0`), 1px border,
+/// zero `box_shadow`, and zero shadow child elements (eliminates dark-Mica halos).
+pub(super) fn floating_surface(p: Palette) -> Div {
     div()
         .rounded(px(theme::PANEL_RADIUS))
-        .bg(fill)
+        .bg(rgb(p.overlay_solid))
         .border_1()
         .border_color(p.overlay_edge.color())
-        .shadow(vec![top_highlight(p.overlay_highlight)])
-        .child(ground_shadow(
-            soft_shadow(p.overlay_shadow, 24.0, 64.0, -24.0),
-            theme::PANEL_RADIUS,
-        ))
-}
-
-fn blob_svg(tint: Tint, edge: f32) -> Arc<Image> {
-    let svg = format!(
-        concat!(
-            r##"<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256">"##,
-            r##"<defs><radialGradient id="g">"##,
-            r##"<stop offset="0" stop-color="#{rgb:06X}" stop-opacity="{alpha:.2}"/>"##,
-            r##"<stop offset="{edge:.2}" stop-color="#{rgb:06X}" stop-opacity="0"/>"##,
-            r##"</radialGradient></defs>"##,
-            r##"<rect width="256" height="256" fill="url(#g)"/></svg>"##,
-        ),
-        rgb = tint.rgb,
-        alpha = tint.alpha,
-        edge = edge,
-    );
-    Arc::new(Image::from_bytes(ImageFormat::Svg, svg.into_bytes()))
-}
-
-/// CSS `0 <y>px <blur>px <spread>px <colour>`. GPUI's blur_radius is the Gaussian sigma.
-fn soft_shadow(color: Tint, y: f32, css_blur: f32, spread: f32) -> BoxShadow {
-    BoxShadow {
-        color: color.color().into(),
-        offset: point(px(0.0), px(y)),
-        blur_radius: px(css_blur / 2.0),
-        spread_radius: px(spread),
-        inset: false,
-    }
-}
-
-/// CSS `inset 0 1px 0 <colour>`.
-fn top_highlight(color: Tint) -> BoxShadow {
-    BoxShadow {
-        color: color.color().into(),
-        offset: point(px(0.0), px(1.0)),
-        blur_radius: px(0.0),
-        spread_radius: px(0.0),
-        inset: true,
-    }
-}
-
-/// Keeps only the portion of a negative-spread outer shadow below the bottom edge
-/// so the shadow never paints behind and darkens a translucent sheet.
-fn ground_shadow(shadow: BoxShadow, radius: f32) -> Div {
-    let reach = f32::from(shadow.offset.y) + 3.0 * f32::from(shadow.blur_radius);
-    let drop = (1.0 - f32::from(shadow.offset.y) - f32::from(shadow.spread_radius)).max(0.0);
-    div()
-        .absolute()
-        .left(px(-reach - 1.0))
-        .right(px(-reach - 1.0))
-        .top(relative(1.0))
-        .mt(px(1.0))
-        .h(px(reach))
-        .overflow_hidden()
-        .child(
-            div()
-                .absolute()
-                .left(px(reach))
-                .right(px(reach))
-                .top(px(drop - 2.0 * reach))
-                .h(px(2.0 * reach))
-                .rounded(px(radius))
-                .shadow(vec![shadow]),
-        )
 }
 
 #[cfg(target_os = "windows")]
-fn system_allows_glass() -> bool {
+fn probe_system_accessibility() -> AccessibilityFlags {
     use windows::UI::ViewManagement::{AccessibilitySettings, UISettings};
-    let transparency = UISettings::new()
+    let reduce_transparency = UISettings::new()
         .and_then(|settings| settings.AdvancedEffectsEnabled())
-        .unwrap_or(true);
+        .map(|enabled| !enabled)
+        .unwrap_or(false);
     let high_contrast = AccessibilitySettings::new()
         .and_then(|settings| settings.HighContrast())
         .unwrap_or(false);
-    transparency && !high_contrast
+    AccessibilityFlags {
+        high_contrast,
+        reduce_transparency,
+    }
 }
 
 #[cfg(target_os = "macos")]
-fn system_allows_glass() -> bool {
+fn probe_system_accessibility() -> AccessibilityFlags {
     let workspace = objc2_app_kit::NSWorkspace::sharedWorkspace();
-    !workspace.accessibilityDisplayShouldReduceTransparency()
-        && !workspace.accessibilityDisplayShouldIncreaseContrast()
+    AccessibilityFlags {
+        high_contrast: workspace.accessibilityDisplayShouldIncreaseContrast(),
+        reduce_transparency: workspace.accessibilityDisplayShouldReduceTransparency(),
+    }
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-fn system_allows_glass() -> bool {
-    true
+fn probe_system_accessibility() -> AccessibilityFlags {
+    AccessibilityFlags::default()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Material, Surface};
-    use crate::theme::{DARK, LIGHT};
-    use gpui::WindowBackgroundAppearance;
-    use std::sync::Arc;
+    use super::*;
+    use crate::theme::{ALL_PALETTES, DARK, LIGHT, OLED};
+    use gpui::Styled;
 
-    #[test]
-    fn surface_resolves_requested_and_system_policy_without_width_or_os_fallbacks() {
-        for system_allows in [false, true] {
-            let disabled = Surface::resolve(false, system_allows);
-            assert_eq!(disabled, Surface::Disabled);
-            assert_eq!(disabled.status_key(), "settings-glass-disabled");
+    fn win11_policy(system_dark: bool) -> HostPolicy {
+        HostPolicy {
+            platform: HostPlatform::Windows,
+            windows_build: Some(22_621),
+            system_dark,
+            high_contrast: false,
+            reduce_transparency: false,
         }
-
-        let airy = Surface::resolve(true, true);
-        assert_eq!(airy, Surface::AiryGlass);
-        assert_eq!(airy.status_key(), "settings-glass-airy");
-
-        let reduced = Surface::resolve(true, false);
-        assert_eq!(reduced, Surface::Reduced);
-        assert_eq!(reduced.status_key(), "settings-glass-system");
     }
 
     #[test]
-    fn material_keeps_window_opaque_throttles_probes_and_restores_airy_glass() {
+    fn r1_priority_chain_covers_all_os_accessibility_oled_and_polarity_paths() {
+        // 1. High contrast overrides everything (even OLED / Mica).
+        let hc = HostPolicy {
+            high_contrast: true,
+            ..win11_policy(false)
+        };
+        let res = ResolvedMaterial::resolve(Theme::Black, Backdrop::Mica, hc);
+        assert_eq!(res.effective, EffectiveMaterial::Solid);
+        assert_eq!(res.reason, FallbackReason::HighContrast);
+        assert_eq!(res.window_background, WindowBackgroundAppearance::Opaque);
+        assert!(!res.transparent_root && res.opaque_tokens);
+
+        // 2. OLED Pure Black unconditionally forces Solid regardless of Mica/Vibrancy.
+        let oled = ResolvedMaterial::resolve(Theme::Black, Backdrop::Mica, win11_policy(true));
+        assert_eq!(oled.effective, EffectiveMaterial::Solid);
+        assert_eq!(oled.reason, FallbackReason::OledPureBlack);
+        assert_eq!(oled.window_background, WindowBackgroundAppearance::Opaque);
+        assert!(!oled.transparent_root && oled.opaque_tokens);
+
+        // 3a. User explicitly chooses Solid.
+        let solid = ResolvedMaterial::resolve(Theme::Light, Backdrop::Solid, win11_policy(false));
+        assert_eq!(solid.effective, EffectiveMaterial::Solid);
+        assert_eq!(solid.reason, FallbackReason::UserSolid);
+
+        // 3b. Independent OS Reduce Transparency forces Solid.
+        let rt = HostPolicy {
+            reduce_transparency: true,
+            ..win11_policy(false)
+        };
+        let reduced = ResolvedMaterial::resolve(Theme::Light, Backdrop::Mica, rt);
+        assert_eq!(reduced.effective, EffectiveMaterial::Solid);
+        assert_eq!(reduced.reason, FallbackReason::ReduceTransparency);
+
+        // 4. Windows < 22621 (Win10 19045, Win11 21H2 22000/22620, None) and Linux -> UnsupportedHost.
+        for bad_build in [Some(18_362), Some(19_045), Some(22_000), Some(22_620), None] {
+            let p = HostPolicy {
+                windows_build: bad_build,
+                ..win11_policy(false)
+            };
+            assert!(
+                !p.supports_backdrop_picker(),
+                "build {bad_build:?} must hide picker"
+            );
+            let r = ResolvedMaterial::resolve(Theme::System, Backdrop::Mica, p);
+            assert_eq!(r.effective, EffectiveMaterial::Solid);
+            assert_eq!(r.reason, FallbackReason::UnsupportedHost);
+            assert_eq!(r.window_background, WindowBackgroundAppearance::Opaque);
+        }
+        let linux = HostPolicy {
+            platform: HostPlatform::Linux,
+            windows_build: None,
+            system_dark: true,
+            high_contrast: false,
+            reduce_transparency: false,
+        };
+        assert!(!linux.supports_backdrop_picker());
+        let r_linux = ResolvedMaterial::resolve(Theme::System, Backdrop::Mica, linux);
+        assert_eq!(r_linux.reason, FallbackReason::UnsupportedHost);
+
+        // 5. Cross-platform valid enum unsupported on current host (e.g. Vibrancy on Win11, Mica on macOS).
+        let win_vib =
+            ResolvedMaterial::resolve(Theme::System, Backdrop::Vibrancy, win11_policy(false));
+        assert_eq!(win_vib.effective, EffectiveMaterial::Solid);
+        assert_eq!(win_vib.reason, FallbackReason::UnsupportedBackdrop);
+
+        let mac = HostPolicy {
+            platform: HostPlatform::MacOs,
+            windows_build: None,
+            system_dark: false,
+            high_contrast: false,
+            reduce_transparency: false,
+        };
+        assert_eq!(
+            mac.supported_backdrops(),
+            &[Backdrop::Vibrancy, Backdrop::Solid]
+        );
+        let mac_mica = ResolvedMaterial::resolve(Theme::System, Backdrop::Mica, mac);
+        assert_eq!(mac_mica.effective, EffectiveMaterial::Solid);
+        assert_eq!(mac_mica.reason, FallbackReason::UnsupportedBackdrop);
+        let mac_vib = ResolvedMaterial::resolve(Theme::Dark, Backdrop::Vibrancy, mac);
+        assert_eq!(mac_vib.effective, EffectiveMaterial::Vibrancy);
+        assert_eq!(
+            mac_vib.window_background,
+            WindowBackgroundAppearance::Blurred
+        );
+        assert!(mac_vib.transparent_root && !mac_vib.opaque_tokens);
+
+        // 6. Windows Polarity Mismatch Fallback (zero-unsafe ADR-012).
+        let light_on_dark =
+            ResolvedMaterial::resolve(Theme::Light, Backdrop::Mica, win11_policy(true));
+        assert_eq!(light_on_dark.effective, EffectiveMaterial::Solid);
+        assert_eq!(light_on_dark.reason, FallbackReason::PolarityMismatch);
+        assert_eq!(
+            light_on_dark.window_background,
+            WindowBackgroundAppearance::Opaque
+        );
+
+        let dark_on_light =
+            ResolvedMaterial::resolve(Theme::Dark, Backdrop::MicaAlt, win11_policy(false));
+        assert_eq!(dark_on_light.effective, EffectiveMaterial::Solid);
+        assert_eq!(dark_on_light.reason, FallbackReason::PolarityMismatch);
+
+        // 7. Matching polarity on Windows 11 >= 22621 activates Mica / Mica Alt (never Blurred).
+        assert_eq!(
+            win11_policy(false).supported_backdrops(),
+            &[Backdrop::Mica, Backdrop::MicaAlt, Backdrop::Solid]
+        );
+        let mica_light =
+            ResolvedMaterial::resolve(Theme::Light, Backdrop::Mica, win11_policy(false));
+        assert_eq!(mica_light.effective, EffectiveMaterial::Mica);
+        assert_eq!(mica_light.reason, FallbackReason::None);
+        assert_eq!(
+            mica_light.window_background,
+            WindowBackgroundAppearance::MicaBackdrop
+        );
+        assert!(mica_light.transparent_root && !mica_light.opaque_tokens);
+
+        let mica_alt_dark =
+            ResolvedMaterial::resolve(Theme::Dark, Backdrop::MicaAlt, win11_policy(true));
+        assert_eq!(mica_alt_dark.effective, EffectiveMaterial::MicaAlt);
+        assert_eq!(
+            mica_alt_dark.window_background,
+            WindowBackgroundAppearance::MicaAltBackdrop
+        );
+
+        let mica_system =
+            ResolvedMaterial::resolve(Theme::System, Backdrop::Mica, win11_policy(true));
+        assert_eq!(mica_system.effective, EffectiveMaterial::Mica);
+    }
+
+    #[test]
+    fn material_throttles_probes_switches_mica_to_solid_and_recovers_after_a11y_clears() {
         let mut material = Material::default();
         let mut probe_calls = 0usize;
         let mut appearances = Vec::new();
-        let mut system_allows = true;
+        let mut flags = AccessibilityFlags::default();
 
-        // First glass update probes once and ensures Opaque once (never Blurred).
+        // First Mica update probes once and applies MicaBackdrop.
         material.update_with(
-            true,
-            || {
-                probe_calls += 1;
-                system_allows
-            },
-            |appearance| appearances.push(appearance),
-        );
-        assert!(material.is_glass());
-        assert_eq!(material.status_key(), "settings-glass-airy");
-        assert_eq!(probe_calls, 1);
-        assert_eq!(appearances, vec![WindowBackgroundAppearance::Opaque]);
-
-        // Immediate repeat stays cached within 2s and emits no duplicate appearance update.
-        material.update_with(
-            true,
-            || {
-                probe_calls += 1;
-                system_allows
-            },
-            |appearance| appearances.push(appearance),
-        );
-        assert!(material.is_glass());
-        assert_eq!(probe_calls, 1);
-        assert_eq!(appearances, vec![WindowBackgroundAppearance::Opaque]);
-
-        // Turning glass off switches to Disabled while keeping Opaque and preserving preference path.
-        material.update_with(
+            Theme::System,
+            Backdrop::Mica,
+            HostPlatform::Windows,
+            Some(22_621),
             false,
             || {
                 probe_calls += 1;
-                system_allows
+                flags
             },
+            false,
             |appearance| appearances.push(appearance),
         );
-        assert!(!material.is_glass());
-        assert_eq!(material.status_key(), "settings-glass-disabled");
+        assert!(material.is_glass());
+        assert!(!material.uses_opaque_tokens());
+        assert_eq!(material.status_key(), "settings-backdrop-active-mica");
         assert_eq!(probe_calls, 1);
+        assert_eq!(appearances, vec![WindowBackgroundAppearance::MicaBackdrop]);
 
-        // Re-enabling restores AiryGlass within the 2s cache window and never emits Blurred.
+        // Repeat within 2s stays throttled and emits no duplicate appearance write.
         material.update_with(
-            true,
+            Theme::System,
+            Backdrop::Mica,
+            HostPlatform::Windows,
+            Some(22_621),
+            false,
             || {
                 probe_calls += 1;
-                system_allows
+                flags
             },
+            false,
+            |appearance| appearances.push(appearance),
+        );
+        assert_eq!(probe_calls, 1);
+        assert_eq!(appearances.len(), 1);
+
+        // Runtime switch Mica -> Solid flips to Opaque + solid root + opaque tokens immediately.
+        material.update_with(
+            Theme::System,
+            Backdrop::Solid,
+            HostPlatform::Windows,
+            Some(22_621),
+            false,
+            || {
+                probe_calls += 1;
+                flags
+            },
+            false,
+            |appearance| appearances.push(appearance),
+        );
+        assert!(!material.is_glass());
+        assert!(material.uses_opaque_tokens());
+        assert_eq!(material.status_key(), "settings-backdrop-solid-user");
+        assert_eq!(
+            appearances,
+            vec![
+                WindowBackgroundAppearance::MicaBackdrop,
+                WindowBackgroundAppearance::Opaque,
+            ]
+        );
+
+        // Switch to MicaAlt -> applies MicaAltBackdrop.
+        material.update_with(
+            Theme::System,
+            Backdrop::MicaAlt,
+            HostPlatform::Windows,
+            Some(22_621),
+            false,
+            || flags,
+            false,
             |appearance| appearances.push(appearance),
         );
         assert!(material.is_glass());
-        assert_eq!(material.status_key(), "settings-glass-airy");
-        assert_eq!(appearances, vec![WindowBackgroundAppearance::Opaque]);
-
-        // System reduced transparency or high contrast falls back to solid and recovers when restored.
-        let mut reduced = Material::default();
-        let mut reduced_appearances = Vec::new();
-        system_allows = false;
-        reduced.update_with(
-            true,
-            || system_allows,
-            |appearance| reduced_appearances.push(appearance),
-        );
-        assert!(!reduced.is_glass());
-        assert_eq!(reduced.status_key(), "settings-glass-system");
+        assert_eq!(material.status_key(), "settings-backdrop-active-mica-alt");
         assert_eq!(
-            reduced_appearances,
-            vec![WindowBackgroundAppearance::Opaque]
+            appearances.last(),
+            Some(&WindowBackgroundAppearance::MicaAltBackdrop)
         );
 
-        // Expire policy cache and restore OS transparency -> AiryGlass resumes automatically.
-        reduced.expire_policy_for_test();
-        system_allows = true;
-        reduced.update_with(
-            true,
-            || system_allows,
-            |appearance| reduced_appearances.push(appearance),
+        // Expire throttle + enable Reduce Transparency -> falls back to Solid, then clears -> recovers.
+        material.expire_policy_for_test();
+        flags.reduce_transparency = true;
+        material.update_with(
+            Theme::System,
+            Backdrop::MicaAlt,
+            HostPlatform::Windows,
+            Some(22_621),
+            false,
+            || flags,
+            false,
+            |appearance| appearances.push(appearance),
         );
-        assert!(reduced.is_glass());
-        assert_eq!(reduced.status_key(), "settings-glass-airy");
+        assert!(!material.is_glass());
         assert_eq!(
-            reduced_appearances,
-            vec![WindowBackgroundAppearance::Opaque]
+            material.status_key(),
+            "settings-backdrop-fallback-reduce-transparency"
         );
-    }
 
-    #[test]
-    fn blob_images_cache_per_theme_variant_and_never_rebuild_on_repeated_frames() {
-        let mut material = Material::default();
-        material.update_with(true, || true, |_| {});
-
-        let _ = material.field_backdrop(LIGHT);
-        let light_first = material.cached_blobs().expect("light blobs cached").clone();
-        let _ = material.field_backdrop(LIGHT);
-        let light_second = material
-            .cached_blobs()
-            .expect("light blobs still cached")
-            .clone();
-        for i in 0..3 {
-            assert!(Arc::ptr_eq(&light_first[i], &light_second[i]));
-            assert_eq!(light_first[i].format(), gpui::ImageFormat::Svg);
-            let svg = std::str::from_utf8(light_first[i].bytes()).expect("valid svg");
-            assert!(svg.contains("<radialGradient"));
-            assert!(svg.contains("0.70"));
-        }
-
-        // Switching to DARK refreshes the cached blobs once, then reuses them across frames.
-        let _ = material.field_backdrop(DARK);
-        let dark_first = material.cached_blobs().expect("dark blobs cached").clone();
-        assert!(!Arc::ptr_eq(&light_first[0], &dark_first[0]));
-        let _ = material.field_backdrop(DARK);
-        let dark_second = material.cached_blobs().expect("dark blobs reused").clone();
-        for i in 0..3 {
-            assert!(Arc::ptr_eq(&dark_first[i], &dark_second[i]));
-        }
-    }
-
-    #[test]
-    fn solid_fallback_precomposites_wells_and_controls_over_sheet_solid() {
-        let mut material = Material::default();
-        material.update_with(false, || true, |_| {});
-        assert!(!material.is_glass());
-
-        for p in [LIGHT, DARK] {
-            assert_eq!(
-                material.well_bg(p),
-                gpui::rgb(p.well.composite_over(p.sheet_solid))
-            );
-            assert_eq!(
-                material.control_bg(p),
-                gpui::rgb(p.control.composite_over(p.sheet_solid))
-            );
-            assert_eq!(
-                material.control_hover_bg(p),
-                gpui::rgb(p.control_hover.composite_over(p.sheet_solid))
-            );
-            assert_eq!(
-                material.control_pressed_bg(p),
-                gpui::rgb(p.control_pressed.composite_over(p.sheet_solid))
-            );
-            assert_eq!(material.hairline_color(p), p.hairline.color());
-        }
-
-        material.update_with(true, || true, |_| {});
+        material.expire_policy_for_test();
+        flags.reduce_transparency = false;
+        material.update_with(
+            Theme::System,
+            Backdrop::MicaAlt,
+            HostPlatform::Windows,
+            Some(22_621),
+            false,
+            || flags,
+            false,
+            |appearance| appearances.push(appearance),
+        );
         assert!(material.is_glass());
-        for p in [LIGHT, DARK] {
-            assert_eq!(material.well_bg(p), p.well.color());
-            assert_eq!(material.control_bg(p), p.control.color());
-            assert_eq!(material.control_hover_bg(p), p.control_hover.color());
-            assert_eq!(material.control_pressed_bg(p), p.control_pressed.color());
-        }
+        assert_eq!(material.status_key(), "settings-backdrop-active-mica-alt");
     }
 
     #[test]
-    fn solid_fallback_omits_l1_panel_highlight_and_shadow_while_l2_overlay_keeps_elevation() {
-        use gpui::Styled;
-
+    fn l1_panels_and_l2_overlays_have_zero_shadows_and_l2_is_strictly_opaque() {
         let mut material = Material::default();
-        material.update_with(false, || true, |_| {});
-        assert!(!material.is_glass());
+        for use_glass in [true, false] {
+            let requested = if use_glass {
+                Backdrop::Mica
+            } else {
+                Backdrop::Solid
+            };
+            material.update_with(
+                Theme::System,
+                requested,
+                HostPlatform::Windows,
+                Some(22_621),
+                false,
+                AccessibilityFlags::default,
+                true,
+                |_| {},
+            );
+            assert_eq!(material.is_glass(), use_glass);
 
-        for p in [LIGHT, DARK] {
-            assert!(super::panel_decoration(p, false).is_none());
-            let mut solid_panel = material.panel(p);
-            assert!(
-                solid_panel.style().box_shadow.is_none(),
-                "solid L1 panel must omit top_highlight"
-            );
-            assert_eq!(
-                solid_panel.style().border_color,
-                Some(p.hairline.color().into()),
-                "solid L1 panel must use hairline border"
-            );
+            for (name, p) in ALL_PALETTES {
+                let mut panel = material.panel(p);
+                assert!(
+                    panel
+                        .style()
+                        .box_shadow
+                        .as_deref()
+                        .unwrap_or(&[])
+                        .is_empty(),
+                    "{name} L1 panel must have no box_shadow"
+                );
+                assert_eq!(
+                    panel.style().border_color,
+                    Some(p.sheet_edge.color().into()),
+                    "{name} L1 panel keeps 1px border"
+                );
 
-            let mut solid_floating = material.floating(p);
-            assert!(
-                solid_floating.style().box_shadow.is_some(),
-                "solid L2 overlay keeps elevation shadow"
-            );
-            assert_eq!(
-                solid_floating.style().border_color,
-                Some(p.overlay_edge.color().into()),
-                "solid L2 overlay keeps overlay_edge border"
-            );
+                let mut floating = material.floating(p);
+                assert!(
+                    floating
+                        .style()
+                        .box_shadow
+                        .as_deref()
+                        .unwrap_or(&[])
+                        .is_empty(),
+                    "{name} L2 floating overlay must have no outer box_shadow"
+                );
+                assert_eq!(
+                    floating.style().border_color,
+                    Some(p.overlay_edge.color().into()),
+                    "{name} L2 floating overlay must keep 1px border"
+                );
+                assert_eq!(
+                    floating.style().background,
+                    Some(gpui::Fill::from(rgb(p.overlay_solid))),
+                    "{name} L2 floating overlay must paint opaque alpha == 1.0"
+                );
+                assert_eq!(p.overlay.alpha, 1.0, "{name} overlay tint alpha == 1.0");
+            }
         }
 
-        material.update_with(true, || true, |_| {});
-        assert!(material.is_glass());
-        for p in [LIGHT, DARK] {
-            assert!(super::panel_decoration(p, true).is_some());
-            let mut glass_panel = material.panel(p);
-            assert!(
-                glass_panel.style().box_shadow.is_some(),
-                "glass L1 panel must include top_highlight"
-            );
-            assert_eq!(
-                glass_panel.style().border_color,
-                Some(p.sheet_edge.color().into()),
-                "glass L1 panel must use sheet_edge border"
-            );
-        }
+        // Root backdrop is transparent when glass is active, solid window_bg when opaque/OLED.
+        material.update_with(
+            Theme::System,
+            Backdrop::Mica,
+            HostPlatform::Windows,
+            Some(22_621),
+            false,
+            AccessibilityFlags::default,
+            true,
+            |_| {},
+        );
+        let mut glass_root = material.field_backdrop(LIGHT);
+        assert_eq!(
+            glass_root.style().background,
+            Some(gpui::Fill::from(gpui::transparent_black()))
+        );
+
+        material.update_with(
+            Theme::Black,
+            Backdrop::Mica,
+            HostPlatform::Windows,
+            Some(22_621),
+            true,
+            AccessibilityFlags::default,
+            true,
+            |_| {},
+        );
+        let mut oled_root = material.field_backdrop(OLED);
+        assert_eq!(
+            oled_root.style().background,
+            Some(gpui::Fill::from(rgb(0x000000)))
+        );
+
+        let mut dark_solid_root = material.field_backdrop(DARK.opaque());
+        assert_eq!(
+            dark_solid_root.style().background,
+            Some(gpui::Fill::from(rgb(DARK.window_bg)))
+        );
     }
 }

@@ -550,9 +550,13 @@ impl Presenter {
                         div()
                             .id(SharedString::from(format!("thumbnail-face-{index}")))
                             .relative()
-                            .rounded(px(12.))
+                            .rounded(px(theme::PANEL_RADIUS))
                             .border_1()
-                            .border_color(rgb(if target { p.focus } else { p.border }))
+                            .border_color(if target {
+                                rgb(p.focus)
+                            } else {
+                                self.material.control_edge_color(p)
+                            })
                             .bg(self.material.well_bg(p))
                             .active(|s| s.top(px(1.)))
                             .overflow_hidden()

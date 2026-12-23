@@ -1,414 +1,583 @@
 ---
 version: alpha
-name: 暖橙轻盈毛玻璃
-description: "暖橙轻盈毛玻璃 is warm airy frosted glass for a presenter: an opaque ivory or warm-charcoal field with up to three cached radial ambient blobs, translucent paper of the same hue with a 1px edge, top inner highlight and clipped bottom shadow, translucent inset wells and control tracks, and one warm-orange accent for action, focus and selection."
+name: 原生玻璃工作台 · Native Glass
+description: "Cross-platform native desktop glass design language covering Windows 11 Mica/Mica Alt/Acrylic, Windows 10 layered fallback, macOS Liquid Glass/Vibrancy, opt-in HyperGlass, and Light/Dark/OLED Pure Black modes gated by six-group WCAG 2.2 AA contrast checks."
 colors:
-  field-top: "#FBF6F0"
-  field-bottom: "#F1E4D6"
-  blob-start: "rgba(247,215,190,0.65)"
-  blob-mid: "rgba(241,206,182,0.65)"
-  blob-end: "rgba(246,224,200,0.65)"
-  sheet: "rgba(255,253,251,0.66)"
-  sheet-solid: "#FFFDF9"
-  sheet-edge: "rgba(255,255,255,0.78)"
-  sheet-highlight: "rgba(255,255,255,0.65)"
-  sheet-shadow: "rgba(74,50,34,0.14)"
-  overlay: "rgba(255,253,251,0.96)"
-  overlay-solid: "#FFFFFF"
-  overlay-edge: "rgba(31,27,23,0.10)"
-  overlay-highlight: "rgba(255,255,255,0.72)"
-  overlay-shadow: "rgba(74,50,34,0.22)"
-  raised: "#FFFFFF"
-  segment: "#FFFFFF"
-  well: "rgba(31,27,23,0.045)"
-  control: "rgba(31,27,23,0.075)"
-  control-hover: "rgba(31,27,23,0.115)"
-  control-pressed: "rgba(31,27,23,0.155)"
-  hairline: "rgba(31,27,23,0.08)"
-  border: "#7F776E"
-  ink: "#1F1B17"
-  body: "#3D3833"
-  muted: "#524B44"
-  primary: "#D97757"
-  primary-hover: "#E0866A"
-  primary-active: "#C9694A"
-  on-primary: "#1F1712"
-  accent-text: "#8A3B1E"
-  focus: "#8A3B1E"
-  accent-wash: "#F7E6DC"
-  success: "#215534"
-  warning: "#6B430A"
-  error: "#872A22"
-  error-wash: "#F8E3DF"
-  titlebar-ink: "#1F1B17"
-  titlebar-inactive-ink: "#524B44"
-  titlebar-icon: "#1F1B17"
-  titlebar-inactive-icon: "#524B44"
-  titlebar-control-hover: "rgba(31,27,23,0.08)"
-  titlebar-control-pressed: "rgba(31,27,23,0.14)"
-  titlebar-close-hover: "#C42B1C"
-  titlebar-close-pressed: "#A62317"
-  titlebar-on-close: "#FFFDF9"
-  dark-field-top: "#14110E"
-  dark-field-bottom: "#1A1511"
-  dark-blob-start: "rgba(46,31,21,0.65)"
-  dark-blob-mid: "rgba(40,27,19,0.65)"
-  dark-blob-end: "rgba(37,26,19,0.65)"
-  dark-sheet: "rgba(45,39,34,0.74)"
-  dark-sheet-solid: "#2B2521"
-  dark-sheet-edge: "rgba(255,244,232,0.12)"
-  dark-sheet-highlight: "rgba(255,244,232,0.12)"
-  dark-sheet-shadow: "rgba(0,0,0,0.45)"
-  dark-overlay: "rgba(51,45,40,0.96)"
-  dark-overlay-solid: "#332D28"
-  dark-overlay-edge: "rgba(255,244,232,0.14)"
-  dark-overlay-highlight: "rgba(255,244,232,0.12)"
-  dark-overlay-shadow: "rgba(0,0,0,0.60)"
-  dark-raised: "#332D28"
-  dark-segment: "#544E48"
-  dark-well: "rgba(10,8,6,0.34)"
-  dark-control: "rgba(245,241,235,0.08)"
-  dark-control-hover: "rgba(245,241,235,0.12)"
-  dark-control-pressed: "rgba(245,241,235,0.16)"
-  dark-hairline: "rgba(255,255,255,0.08)"
-  dark-border: "#958C81"
-  dark-ink: "#F5F1EB"
-  dark-body: "#E2DBD2"
-  dark-muted: "#C8C0B6"
-  dark-accent-text: "#F0B296"
-  dark-focus: "#F0B296"
-  dark-accent-wash: "#3A2A22"
-  dark-success: "#8DCEA0"
-  dark-warning: "#E8B774"
-  dark-error: "#FFACA7"
-  dark-error-wash: "#3B2523"
-  dark-titlebar-ink: "#F5F1EB"
-  dark-titlebar-inactive-ink: "#ACA49A"
-  dark-titlebar-icon: "#F5F1EB"
-  dark-titlebar-inactive-icon: "#ACA49A"
-  dark-titlebar-control-hover: "rgba(255,255,255,0.09)"
-  dark-titlebar-control-pressed: "rgba(255,255,255,0.15)"
-  dark-titlebar-close-hover: "#C42B1C"
-  dark-titlebar-close-pressed: "#A62317"
-  dark-titlebar-on-close: "#FFFDF9"
+  window-bg: "#F3F3F3"
+  content-bg: "rgba(255,255,255,0.50)"
+  tile-bg: "rgba(255,255,255,0.65)"
+  card-bg: "rgba(255,255,255,0.75)"
+  bar-bg: "rgba(255,255,255,0.70)"
+  hover: "rgba(0,0,0,0.04)"
+  pressed: "rgba(0,0,0,0.08)"
+  selection: "rgba(158,62,20,0.12)"
+  border: "rgba(0,0,0,0.08)"
+  divider: "rgba(0,0,0,0.06)"
+  control-edge: "rgba(0,0,0,0.52)"
+  ink: "#1A1A1A"
+  muted: "#595959"
+  accent: "#9E3E14"
+  accent-text: "#8C3510"
+  on-accent: "#FFFFFF"
+  danger: "#B91C1C"
+  window-bg-dark: "#202020"
+  content-bg-dark: "rgba(255,255,255,0.04)"
+  tile-bg-dark: "rgba(255,255,255,0.06)"
+  card-bg-dark: "rgba(255,255,255,0.07)"
+  bar-bg-dark: "rgba(38,38,38,0.70)"
+  hover-dark: "rgba(255,255,255,0.08)"
+  pressed-dark: "rgba(255,255,255,0.05)"
+  selection-dark: "rgba(242,160,114,0.18)"
+  border-dark: "rgba(255,255,255,0.09)"
+  divider-dark: "rgba(255,255,255,0.07)"
+  control-edge-dark: "rgba(255,255,255,0.55)"
+  ink-dark: "#F3F3F3"
+  muted-dark: "#B4B4B4"
+  accent-dark: "#F2A072"
+  accent-text-dark: "#F6B089"
+  on-accent-dark: "#101418"
+  danger-dark: "#FF99A4"
+  window-bg-oled: "#000000"
+  content-bg-oled: "#0B0B0B"
+  tile-bg-oled: "#121212"
+  card-bg-oled: "#161616"
+  bar-bg-oled: "#0A0A0A"
+  hover-oled: "#1E1E1E"
+  pressed-oled: "#141414"
+  selection-oled: "#35261E"
+  border-oled: "#262626"
+  divider-oled: "#1F1F1F"
+  control-edge-oled: "#8A8A8A"
+  ink-oled: "#F5F5F5"
+  muted-oled: "#ADADAD"
+  accent-oled: "#F2A072"
+  accent-text-oled: "#F6B089"
+  on-accent-oled: "#101418"
+  danger-oled: "#FF99A4"
 typography:
-  display-num:
-    fontFamily: 'Figtree, "PingFang SC", "Noto Sans SC", sans-serif'
-    fontSize: 32px
-    fontWeight: 700
-    letterSpacing: -0.02em
-    fontVariantNumeric: tabular-nums
+  display:
+    fontFamily: '"Segoe UI Variable Display", "SF Pro Display", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif'
+    fontSize: 24px
+    fontWeight: 600
+    lineHeight: 1.25
   title:
-    fontFamily: 'Figtree, "PingFang SC", "Noto Sans SC", sans-serif'
-    fontSize: 16px
-    fontWeight: 650
-    letterSpacing: 0
+    fontFamily: '"Segoe UI Variable Text", "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif'
+    fontSize: 15px
+    fontWeight: 600
+    lineHeight: 1.4
   body:
-    fontFamily: 'Figtree, "PingFang SC", "Noto Sans SC", sans-serif'
-    fontSize: 14px
+    fontFamily: '"Segoe UI Variable Text", "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif'
+    fontSize: 13px
     fontWeight: 400
-    lineHeight: 1.7
-    letterSpacing: 0
+    lineHeight: 1.45
   meta:
-    fontFamily: 'Figtree, "PingFang SC", "Noto Sans SC", sans-serif'
+    fontFamily: '"Segoe UI Variable Text", "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif'
     fontSize: 12px
     fontWeight: 400
-    letterSpacing: 0
+    lineHeight: 1.4
+  code:
+    fontFamily: '"Cascadia Mono", "SF Mono", Consolas, ui-monospace, monospace'
+    fontSize: 12px
+    fontWeight: 400
+    lineHeight: 1.5
 rounded:
-  image: 12px
-  readout: 6px
-  well: 12px
-  panel: 16px
-  floating: 16px
+  check: 4px
+  control: 6px
+  card: 8px
   pill: 999px
 spacing:
-  min: 8px
-  sm: 12px
-  md: 16px
-  lg: 24px
-  xl: 32px
-  xxl: 48px
-material:
-  field-angle: 160deg
-  blob-opacity: 0.65
-  dark-blob-opacity: 0.65
-  blob-fade: 70%
-  blob-max: 3
-  sheet-alpha: 0.66
-  dark-sheet-alpha: 0.74
-  overlay-alpha: 0.96
-  dark-overlay-alpha: 0.96
-elevation:
-  sheet-highlight: "inset 0 1px 0 rgba(255,255,255,0.65)"
-  sheet-shadow: "0 12px 40px -16px rgba(74,50,34,0.14)"
-  overlay-highlight: "inset 0 1px 0 rgba(255,255,255,0.72)"
-  overlay-shadow: "0 24px 64px -24px rgba(74,50,34,0.22)"
-  dark-sheet-highlight: "inset 0 1px 0 rgba(255,244,232,0.12)"
-  dark-sheet-shadow: "0 12px 40px -16px rgba(0,0,0,0.45)"
-  dark-overlay-highlight: "inset 0 1px 0 rgba(255,244,232,0.12)"
-  dark-overlay-shadow: "0 24px 64px -24px rgba(0,0,0,0.60)"
-motion:
-  press-offset: 1px
+  xs: 4px
+  sm: 8px
+  md: 12px
+  lg: 16px
+  xl: 24px
+  xxl: 32px
 ---
-<!-- design-atlas: entry=style:airy-glass; source=first-party; license=MIT -->
-<!-- customized: warm neutrals (ivory, sand, warm charcoal) and single warm-orange accent customized from style:airy-glass; light and dark variants; self-contained GPUI opaque-window material with cached SVG radialGradient blobs, 1px sheet edge, inset top highlight and clipped negative-spread ground_shadow (no WindowBackgroundAppearance::Blurred, no per-element backdrop-filter); buttons bounded by fill, not outline -->
+<!-- design-atlas: entry=style:native-glass; source=first-party; license=MIT -->
+<!-- palette: terracotta; reason: explicit --palette terracotta -->
+<!-- customized: FerroStage Presenter Window adopts style:native-glass (terracotta) with zero-unsafe OS-stratified System Backdrop (Win11 22621+ Mica/Mica Alt, macOS vibrancy, Win10/Linux/OLED/a11y/polarity-mismatch Solid Fallback), no Windows Blurred/HyperGlass, NORMAL (400)/SEMIBOLD (600) two-weight whitelist, 4px spacing scale (4/8/12/16/24/32), desktop radius ladder (8/6/4px + explicit 999px pill exceptions), and strict Audience Window isolation (ADR-012) -->
 
 ## Overview
 
-暖橙轻盈毛玻璃 adapts `style:airy-glass` to a warm presenter palette: an opaque ivory or warm-charcoal `field` with three soft warm ambient blobs, translucent glass `sheet` panels of the same hue bounded by a 1px crisp edge, top inner highlight and clipped bottom drop shadow, translucent inset `well` and `control` tracks that sink naturally inside each sheet, and a single warm-orange accent for action, focus and selection.
+原生玻璃工作台（`style:native-glass`）is FerroStage's Presenter Window design language built around OS-owned System Backdrops (Windows 11 `build >= 22621` Mica and Mica Alt; macOS native vibrancy), neutral translucent Surface Washes, crisp 1 px hairlines, desktop radii (`8 px` panels/cards, `6 px` buttons/inputs/controls, `4 px` micro swatches/checks, with `999 px` capsules restricted strictly to status badges, indicator dots, and the `3 px` left selection bar), and unconditional opaque Solid Fallback (`alpha == 1.0`) for High Contrast, Reduce Transparency, OLED Pure Black (`theme = "black"`), Windows `< 22621`, Linux, unsupported cross-platform enums, and Windows polarity mismatch (`ADR-012`). Unlike `style:airy-glass`, it paints no synthesized gradient field, radial SVG blobs, or outer drop shadows on translucent panels or overlays. The Audience Window never reads this contract or presenter theme tokens.
 
-Read status, then the number, then the action. There is no marketing hero.
+## Colourway
 
-One accent hue only. Orange marks the primary action, focus, selection, the running-timer dot and links. Success, warning and error colors appear only in status text and status marks, never as a general button or panel fill; the integrated titlebar Close button uses dedicated danger-red fills on hover and press only.
+The `native-glass` Colourway Dial fixes 17 canonical token roles across three appearance modes (Light, Dark, OLED Pure Black) and two surface states (translucent-reference composited over `#F3F3F3` / `#202020`, and opaque-fallback at `alpha == 1.0`). It ships six curated chromatic accent presets (`fluent-blue`, `terracotta`, `emerald`, `violet`, `rose`, `graphite`) plus `hue:<0-359>` accent derivation shaded separately for light and dark/OLED grounds.
 
-Light is the default. Dark is a full variant with the same roles (`dark-*` tokens). The presenter's Light / Dark / System setting selects the variant; System follows the presenter window's observed appearance. Because the presenter window always uses `WindowBackgroundAppearance::Opaque` and paints its own self-contained field and blobs, light glass never darkens over dark desktop wallpapers and Windows 10 does not incur DWM blur drag stutter.
+<!-- palette:begin colourway -->
+Colourway: `terracotta` (陶土暖橙 · Terracotta / Terracotta) — Light translucent-reference (composited over `#F3F3F3`).
+
+- Available presets: `fluent-blue`, `terracotta`, `emerald`, `violet`, `rose`, `graphite`, or `hue:<0-359>`.
+
+| Role | Value |
+| --- | --- |
+| `window-bg` | `#F3F3F3` |
+| `content-bg` | `rgba(255,255,255,0.50)` |
+| `tile-bg` | `rgba(255,255,255,0.65)` |
+| `card-bg` | `rgba(255,255,255,0.75)` |
+| `bar-bg` | `rgba(255,255,255,0.70)` |
+| `hover` | `rgba(0,0,0,0.04)` |
+| `pressed` | `rgba(0,0,0,0.08)` |
+| `selection` | `rgba(158,62,20,0.12)` |
+| `border` | `rgba(0,0,0,0.08)` |
+| `divider` | `rgba(0,0,0,0.06)` |
+| `control-edge` | `rgba(0,0,0,0.52)` |
+| `ink` | `#1A1A1A` |
+| `muted` | `#595959` |
+| `accent` | `#9E3E14` |
+| `accent-text` | `#8C3510` |
+| `on-accent` | `#FFFFFF` |
+| `danger` | `#B91C1C` |
+<!-- palette:end colourway -->
+
+<!-- palette:begin colourway-dark -->
+Dark translucent-reference of `terracotta` (陶土暖橙 · Terracotta / Terracotta) (composited over `#202020`).
+
+| Role | Value |
+| --- | --- |
+| `window-bg` | `#202020` |
+| `content-bg` | `rgba(255,255,255,0.04)` |
+| `tile-bg` | `rgba(255,255,255,0.06)` |
+| `card-bg` | `rgba(255,255,255,0.07)` |
+| `bar-bg` | `rgba(38,38,38,0.70)` |
+| `hover` | `rgba(255,255,255,0.08)` |
+| `pressed` | `rgba(255,255,255,0.05)` |
+| `selection` | `rgba(242,160,114,0.18)` |
+| `border` | `rgba(255,255,255,0.09)` |
+| `divider` | `rgba(255,255,255,0.07)` |
+| `control-edge` | `rgba(255,255,255,0.55)` |
+| `ink` | `#F3F3F3` |
+| `muted` | `#B4B4B4` |
+| `accent` | `#F2A072` |
+| `accent-text` | `#F6B089` |
+| `on-accent` | `#101418` |
+| `danger` | `#FF99A4` |
+<!-- palette:end colourway-dark -->
+
+<!-- palette:begin colourway-oled -->
+OLED Pure Black (`#000000`, `alpha == 1.0`) of `terracotta` (陶土暖橙 · Terracotta / Terracotta).
+
+| Role | Value |
+| --- | --- |
+| `window-bg` | `#000000` |
+| `content-bg` | `#0B0B0B` |
+| `tile-bg` | `#121212` |
+| `card-bg` | `#161616` |
+| `bar-bg` | `#0A0A0A` |
+| `hover` | `#1E1E1E` |
+| `pressed` | `#141414` |
+| `selection` | `#35261E` |
+| `border` | `#262626` |
+| `divider` | `#1F1F1F` |
+| `control-edge` | `#8A8A8A` |
+| `ink` | `#F5F5F5` |
+| `muted` | `#ADADAD` |
+| `accent` | `#F2A072` |
+| `accent-text` | `#F6B089` |
+| `on-accent` | `#101418` |
+| `danger` | `#FF99A4` |
+<!-- palette:end colourway-oled -->
+
+<!-- palette:begin colourway-opaque -->
+Opaque fallback groups (`alpha == 1.0`) for `terracotta` (陶土暖橙 · Terracotta / Terracotta).
+
+| Role | Light Opaque | Dark Opaque | OLED Pure Black |
+| --- | --- | --- | --- |
+| `window-bg` | `#F3F3F3` | `#202020` | `#000000` |
+| `content-bg` | `#F9F9F9` | `#292929` | `#0B0B0B` |
+| `tile-bg` | `#FBFBFB` | `#2D2D2D` | `#121212` |
+| `card-bg` | `#FCFCFC` | `#303030` | `#161616` |
+| `bar-bg` | `#FBFBFB` | `#242424` | `#0A0A0A` |
+| `hover` | `#E9E9E9` | `#323232` | `#1E1E1E` |
+| `pressed` | `#E0E0E0` | `#2B2B2B` | `#141414` |
+| `selection` | `#EEE3DE` | `#4D3E36` | `#35261E` |
+| `border` | `#E0E0E0` | `#343434` | `#262626` |
+| `divider` | `#E4E4E4` | `#303030` | `#1F1F1F` |
+| `control-edge` | `#757575` | `#9B9B9B` | `#8A8A8A` |
+| `ink` | `#1A1A1A` | `#F3F3F3` | `#F5F5F5` |
+| `muted` | `#595959` | `#B4B4B4` | `#ADADAD` |
+| `accent` | `#9E3E14` | `#F2A072` | `#F2A072` |
+| `accent-text` | `#8C3510` | `#F6B089` | `#F6B089` |
+| `on-accent` | `#FFFFFF` | `#101418` | `#101418` |
+| `danger` | `#B91C1C` | `#FF99A4` | `#FF99A4` |
+<!-- palette:end colourway-opaque -->
+
+Switch colourways with `apply style:native-glass --force --palette <preset|hue:N>` or export CSS custom properties with `palette style:native-glass --palette <preset|hue:N> --format css`. Do not edit dial values by hand.
 
 ## Colors
 
-**L0 Field**: `{colors.field-top}` (`#FBF6F0`) to `{colors.field-bottom}` (`#F1E4D6`) at 160deg; dark `#14110E` to `#1A1511`. When airy glass is active, three cached soft radial-gradient ambient blobs (`{colors.blob-start}`, `{colors.blob-mid}`, `{colors.blob-end}`, fading to alpha 0 at 70% radius) sit on the field at `(12%, 6%)` (`42rem × 32rem`), `(92%, 96%)` (`40rem × 32rem`), and `(82%, 10%)` (`30rem × 24rem`). The field fills the whole opaque window edge to edge. When glass is off or system reduced-transparency / high-contrast is enabled, the field omits all blobs and renders the solid 160deg gradient only.
-
-**L1 Sheet (Glass Paper)**:
-
-- Glass fill `{colors.sheet}` (`rgba(255,253,251,0.66)`, dark `rgba(45,39,34,0.74)`), bounded by 1px `{colors.sheet-edge}` (`rgba(255,255,255,0.78)`, dark `rgba(255,244,232,0.12)`), top 1px inner highlight `{elevation.sheet-highlight}` (`rgba(255,255,255,0.65)`, dark `rgba(255,244,232,0.12)`), and negative-spread clipped bottom drop shadow `{elevation.sheet-shadow}` (`0 12px 40px -16px rgba(74,50,34,0.14)`, dark `rgba(0,0,0,0.45)`).
-- Solid fallback fill `{colors.sheet-solid}` (`#FFFDF9`, dark `#2B2521`) with `{colors.hairline}` 1px edge when glass is disabled or reduced-transparency / high-contrast is active.
-
-**Wells & Controls (inside sheets/overlays)**:
-
-- **Well** `{colors.well}` (`rgba(31,27,23,0.045)`, dark `rgba(10,8,6,0.34)`): inset area inside a panel (notes, inputs, preview frames, grouped settings). Always sinks beneath its parent sheet in both Light (`lum(sheet) > lum(well)`) and Dark (`lum(well) < lum(sheet) < lum(control) < lum(segment)`), eliminating brightness inversion in both appearances. Precomposited over `sheet-solid` in solid fallback mode.
-- **Control** `{colors.control}` / `-hover` / `-pressed`: `rgba(31,27,23, 0.075 / 0.115 / 0.155)` (dark: `rgba(245,241,235, 0.08 / 0.12 / 0.16)`), precomposited over `sheet-solid` in solid mode. Unselected options on a `control` segmented track rest at `Tint::TRANSPARENT` so they do not double-darken over the translucent track.
-- **Segment** `{colors.segment}` (`#FFFFFF`, dark `#544E48`): the selected option lifted off a `control` track, always brighter than the track.
-- **Raised** `{colors.raised}` (`#FFFFFF`, dark `#332D28`): inline raised items and diagram tiles.
-
-**L2 Overlay (Menus, dialogs, tooltips, page browser)**:
-
-- Maintained GPUI has no per-element `backdrop_blur`, so overlays use high-opacity `{colors.overlay}` (`rgba(255,253,251,0.96)`, dark `rgba(51,45,40,0.96)`) or solid `{colors.overlay-solid}` (`#FFFFFF`, dark `#332D28`), 1px `{colors.overlay-edge}`, `{elevation.overlay-highlight}`, and clipped bottom `{elevation.overlay-shadow}` (`0 24px 64px -24px rgba(74,50,34,0.22)`, dark `rgba(0,0,0,0.60)`).
-
-Lines:
-
-- `{colors.hairline}` (`rgba(31,27,23,0.08)`, dark `rgba(255,255,255,0.08)`) is a decorative separator and solid-mode L1 sheet edge (without highlight or drop shadow). It is never a control boundary.
-- `{colors.border}` (`#7F776E`, dark `#958C81`) is only for inputs and frames that need a visible edge; it is at least 3:1 on `well`, `sheet` and `overlay`.
-
-Text: `{colors.ink}` (`#1F1B17`, dark `#F5F1EB`) for titles and figures, `{colors.body}` (`#3D3833`, dark `#E2DBD2`) for running text and control labels, `{colors.muted}` (`#524B44`, dark `#C8C0B6`) for 12px secondary text.
-
-Accent:
-
-- `{colors.primary}` (`#D97757`) fills the primary action in both variants. Its text is `{colors.on-primary}` (`#1F1712`). White text on this orange is about 3.12:1 and is not allowed.
-- `{colors.accent-text}` (`#8A3B1E`, dark `#F0B296`) for orange text and links; `{colors.focus}` is the same value for the focus ring and selection marks.
-- `{colors.accent-wash}` (`#F7E6DC`, dark `#3A2A22`) fills a selected row or menu entry.
-
-Integrated titlebar (32px strip, 46px caption buttons):
-
-- Sits transparently directly over the full-bleed warm `field` (`L0`) and its ambient blobs rather than drawing a separate opaque bar or system-colored strip.
-- Active window title and icons use `{colors.titlebar-ink}` and `{colors.titlebar-icon}` (`#1F1B17`, dark `#F5F1EB`). Inactive (unfocused) windows step down to `{colors.titlebar-inactive-ink}` and `{colors.titlebar-inactive-icon}` (`#524B44`, dark `#ACA49A`) so focus changes remain clear while staying readable.
-- Neutral window controls (minimize, maximize/restore) are transparent at rest and use translucent overlays `{colors.titlebar-control-hover}` (`rgba(31,27,23,0.08)`, dark `rgba(255,255,255,0.09)`) and `{colors.titlebar-control-pressed}` (`rgba(31,27,23,0.14)`, dark `rgba(255,255,255,0.15)`).
-- The Close control is transparent at rest and switches to semantic danger reds `{colors.titlebar-close-hover}` (`#C42B1C`) and `{colors.titlebar-close-pressed}` (`#A62317`) with `{colors.titlebar-on-close}` (`#FFFDF9`) icon foreground on hover and press. These close danger reds are reserved exclusively for the titlebar Close button and never appear on general buttons or panel fills.
+- **Surface stack (5 roles)**: `{colors.window-bg}` (opaque reference / inactive backing), `{colors.content-bg}` (main scrollable canvas), `{colors.tile-bg}` (home Quick Access tiles and navigation entries), `{colors.card-bg}` (64 px setting cards and expanders), and `{colors.bar-bg}` (title/tab/address/command bars with a readable **Surface Wash** floor).
+- **Interactive state & lines (6 roles)**: `{colors.hover}`, `{colors.pressed}`, `{colors.selection}`, decorative `{colors.border}` and `{colors.divider}` (exempt from 3:1), and gated `{colors.control-edge}` (`>= 3.0:1` for enabled inputs, checkboxes, radios, and switch tracks).
+- **Text & semantic roles (6 roles)**: `{colors.ink}`, `{colors.muted}`, `{colors.accent}` (primary fill & focus ring `>= 3.0:1`), `{colors.accent-text}` (`>= 4.5:1` across every interactive surface), `{colors.on-accent}` (`>= 4.5:1` on `{colors.accent}`), and `{colors.danger}` (`>= 4.5:1` across primary surfaces).
+- **OLED Pure Black (`theme = "black"`) & opaque fallback**: All 17 tokens resolve to solid `#RRGGBB` values (`alpha == 1.0`) anchored on `#000000` (OLED) or pre-composited over `#F3F3F3` / `#202020` (Light / Dark opaque).
 
 ## Typography
 
-Family: `Figtree, "PingFang SC", "Noto Sans SC", sans-serif`. Do not use Inter, Plus Jakarta Sans, or DM Sans.
-
-| Role | Token | Size | Weight | Notes |
-| --- | --- | --- | --- | --- |
-| Large numbers | `{typography.display-num}` | 32px | 700 | `tabular-nums`. Latin digits may use -0.02em |
-| Title | `{typography.title}` | 16px | 650 | No negative tracking |
-| Body | `{typography.body}` | 14px | 400 | Chinese running text line-height 1.7 |
-| Secondary | `{typography.meta}` | 12px | 400 | Color `{colors.muted}` |
-
-The -0.02em tracking belongs only to large Latin numerals. Chinese running text does not use negative letter-spacing.
+- Prefer host OS native variable sans stacks (`Segoe UI Variable`, `SF Pro`, system CJK fallbacks) with tabular numerals (`tnum`) enabled on counters, metrics, and slider readouts.
+- On Windows stock DirectWrite, use `NORMAL` (400) and `SEMIBOLD` (600) only; avoid `500` on mixed Latin/CJK chains.
 
 ## Layout
 
-Spacing is 8 / 12 / 16 / 24 / 32 / 48 (`{spacing.min}` through `{spacing.xxl}`). The minimum gap is 8px.
-
-Order on the workbench is status, number, action. Do not add a marketing hero.
-
-The field fills the window. Insets are margins between panels (home/workbench 8px, narrow workbench windows 4px; home guarantees at least 16px outer field margin at narrow widths and 32px at desktop viewports), not a band around a sheet. Home floats directly over the warm field and blobs without a whole-window card: a top header row (wordmark in ink on the field plus Settings/Displays and Open PDF pills, where Open PDF steps down to a secondary pill whenever a recent preview is selected so Open this document stays the sole warm-orange primary action), two independent L1 glass papers separated by a 32px field gap (`home-history` at 340px scaled width left of `home-preview` with a translucent `well` canvas on wide viewports, stacked vertically in a single column below 1000px scaled width), a lightweight `home-preparation` L1 glass summary bar below with a 24px field gap, and L1 `notice` panels for any home warnings or unsaved state.
-
-Home shows the configured output target and start mode, never claiming that configuration is observed live output. Settings/Displays stay directly accessible. Preserve the first-three recent limit, accurate local minute timestamps, full-path disclosure, original import paths and user font preferences. Row activation selects a read-only first-content-page preview; only Open this document imports it. Initially select the first recent document. Selection has a reserved check mark and warm accent wash. Clear old pixels immediately when selection changes, and show localized loading, empty, unavailable and retry states.
-
-Normal projection status has no extra row below the top bar. Output failures and black/white cover recovery retain the accessible status row and Displays/Restore actions. The navigation group orders Previous, progress/Jump, Next. Progress emphasizes the logical current slide with 26px semibold tabular accent-text digits; the total and optional overlay detail are secondary. Reserve current-digit width from the total's digit count, preserve the complete accessible logical/step/physical detail, and update immediately without animation. Primary orange fill remains reserved for primary actions.
-
-The workbench is a top bar panel, one panel per pane (Current, Next, Notes) and a bottom bar panel. Panes inset their picture 4px horizontally inside an inner clipping/scrolling wrapper; captions and pictures carry the vertical inset, so saved split ratios still describe pane heights exactly and outer panel shadows are never clipped. Notes are a `well` inside their panel. Statuses between panels (crop check, shell warnings, unsaved settings) are notice panels led by a status-colored dot. Standalone Displays and the crop check fill a full-height modal panel (`modal_surface` with inner clipping wrapper).
-
-With 4px panel padding, an inner rounded area uses a 12px radius, because outer radius = inner radius + padding.
-
-Settings sits directly on the warm window field with a 16px outer margin at widths of 760 logical pixels and above (8px below 760), centering the header, split L1 glass papers, and footer together. At 760 logical pixels and above, the 176px navigation paper (`settings-nav-paper`, `self_start`, inner rounded clipping wrapper with 6px padding) sits 16px from the scrolling category body paper (`settings-body-paper`, at most 960px wide, or 1120px for Displays, with 20px×12px–24px inner content padding), exposing the field and blobs between and around the papers; save feedback sits on a lightweight L1 paper strip aligned under the body paper. Each category has a concentric rounded-corner (`{rounded.well}`) full-row target whose text box is centered on both axes; the selected row has an accent wash and an absolutely positioned pill-rounded short left bar, resting rows expose the navigation paper, hover and press use control fills, and the focus ring follows the rounded rectangle. The title starts at the navigation paper edge and Close ends at the body paper edge. Below 760 logical pixels the layout stacks vertically with 12px gaps, wrapping category rows inside the full-width navigation paper above the scrolling body paper and full-width feedback strip.
-
-Icons are linear, about a 1.5px stroke, in `currentColor`. Do not add illustrated characters.
+- Pair transparent chrome bars (`40 px` / compact `32 px` title/tab strip, `48 px` / compact `40 px` address row, `44 px` / compact `38 px` command bar) with a `232 px` two-pane Settings navigation rail collapsing to an icon strip on narrow widths and a `980 px` max-width scrolling detail column.
+- Full cross-stack shell, setting card wrapping, whole-row expander, live search highlight, Appearance controls, and Home Quick Setup / Quick Access specifications live in `references/desktop-shell-settings.md`.
 
 ## Elevation & Depth
 
-```text
-L0 field       opaque full-window 160deg gradient + 3 cached SVG radial blobs (when glass active)
- └ L1 sheet    panels (bars, panes, notes panel, notices, modal/home panels); 16px radius, 1px edge, top inset highlight, clipped ground_shadow
-     └ well / control   translucent ink/white inset areas and control tracks of the same hue
- L2 overlay    menus, dialogs, tooltips, page browser, warning flags; 0.96 fill (or overlay-solid), 1px edge, top highlight, deeper ground_shadow
-```
-
-Depth comes from four sources: the warm field and radial blobs visible between panels, the 1px crisp edge, the 1px inset top highlight, and one soft bottom drop shadow with a negative spread. Never attach `overflow_hidden()` directly to an L1 `panel` or L2 `floating` outer `Div`, or its `ground_shadow` child hanging below the bottom edge will be clipped; clip/scroll content inside an inner child instead.
-
-GPUI primitive mapping (`crates/ferrostage-ui/src/presenter/material.rs`):
-
-- **Window appearance**: Always `WindowBackgroundAppearance::Opaque`; `WindowBackgroundAppearance::Blurred` and OS build gates are completely removed.
-- **L0 Blobs**: 3 in-memory SVG `<radialGradient>` images (`Image::from_bytes(ImageFormat::Svg, ...)`) cached on `Material` by `p.is_dark`, never rebuilt per frame and never drawn with blur filters; positioned with zero-size percentage anchors and `ObjectFit::Fill`.
-- **Top Highlight**: `BoxShadow { inset: true, offset: point(px(0.0), px(1.0)), blur_radius: px(0.0), spread_radius: px(0.0), color }`.
-- **Negative-Spread Soft Shadow (`ground_shadow`)**: GPUI's `BoxShadow::blur_radius` is the Gaussian sigma (`css_blur / 2.0`), and an outer shadow directly on a translucent sheet darkens the sheet underneath. `ground_shadow` renders only the slice below `top(relative(1.0))` in an `.overflow_hidden()` strip with `reach = offset.y + 3.0 * blur_radius` and `drop = (1.0 - offset.y - spread_radius).max(0.0)`.
-
-## Shapes
-
-| Token | Radius | Use |
-| --- | --- | --- |
-| `{rounded.image}` | 12px | Reserved for an image inside a panel with 4px padding; see Known Gaps |
-| `{rounded.readout}` | 6px | Wall clock and presentation timer |
-| `{rounded.well}` | 12px | Wells |
-| `{rounded.panel}` | 16px | Panels (`L1` sheets) |
-| `{rounded.floating}` | 16px | Overlays (`L2` menus, dialogs, tooltips) |
-| `{rounded.pill}` | 999px | Buttons, segments and tags |
-
-## Components
-
-General-purpose buttons are pills bounded by their fill. Settings categories use the rectangular navigation rows described above. No default outline.
-
-| Kind | Rest | Hover / pressed | Text |
-| --- | --- | --- | --- |
-| Primary | `primary` | `primary-hover` / `primary-active` | `on-primary` |
-| Secondary, navigation, tool | `control` | `control-hover` / `control-pressed` | `body` |
-| Destructive | `control` | `control-hover` / `control-pressed` | `error` |
-| Session Stop | `error-wash` | ink at 0.03 / 0.06 over `error-wash` | `error` |
-| Quiet (header, timer, menu rows) | none | `control-hover` / `control-pressed` | `body` |
-| Unselected segment on track | transparent (exposes `control` track) | `control-hover` / `control-pressed` | `body` |
-| Selected segment | `segment` | ink at 0.03 / 0.06 over `segment` | `ink` |
-| Disabled | `control` (or transparent on segmented track) | none | `muted` |
-| Titlebar control (min/max) | none (over `field`) | `titlebar-control-hover` / `titlebar-control-pressed` | `titlebar-icon` (inactive: `titlebar-inactive-icon`) |
-| Titlebar close | none (over `field`) | `titlebar-close-hover` / `titlebar-close-pressed` | `titlebar-icon` (inactive: `titlebar-inactive-icon`; hover/pressed: `titlebar-on-close`) |
-
-The integrated presenter titlebar is 32px tall (`TITLEBAR_HEIGHT`), sits transparently on `field`, and places square-edged 46px-wide caption buttons (`TITLEBAR_BUTTON_WIDTH`) on the trailing edge (hidden on macOS, where a 78px leading inset reserves space for native traffic lights positioned at `(12px, 10px)`). Active and unfocused windows switch between `titlebar-ink`/`titlebar-icon` and `titlebar-inactive-ink`/`titlebar-inactive-icon`. Clicking Close routes through the presenter's safe close chain; danger red (`titlebar-close-hover` / `titlebar-close-pressed`) is strictly confined to the Close hover and pressed states.
-
-Grouped choices (black/white cover, drawing tools, crop layouts, setting choices, page-browser numbering, view and grid density) use a segmented control: one `control` track, the selected option lifted to `segment`, and unselected options left `Tint::TRANSPARENT` at rest so they never double-darken the translucent track. Each option's 2px focus ring and 2px gap form the 4px inset between track and segment. Do not wrap a group in a colored shell.
-
-Selection never relies on color alone and never inserts a glyph that changes the label width. Apart from settings category rows, a choice that can be selected reserves an 8px indicator slot; the selected option fills it with a `focus` dot (`on-primary` on an orange fill). The black/white swatch is its own slot and gains a 2px `focus` ring when selected. Menu rows keep one reserved check column with the same dot. Toggle buttons expose their state as accessible toggled state.
-
-Keyboard focus is a 2px `{colors.focus}` ring outside a 2px gap.
+- Use neutral surface washes and 1 px hairlines rather than outer drop shadows on translucent cards, menus, or tooltips.
+- Full cross-platform capability stratification (Windows 11, Windows 10 layered fallback, macOS 26+, macOS 13–15, Linux, accessibility/OLED overrides) and opt-in **HyperGlass** (**Optical Lens** & **Liquid Control**) architecture live in `references/desktop-materials.md`.
 
 ## Accessibility
 
-Meet WCAG 2.2 AA on the worst specified background. Because the presenter window is opaque and paints its own field and blobs, deterministic source-over compositing is evaluated across both field gradient stops (`field_top`, `field_bottom`), all three blob peaks (`blobs[0..3]`), translucent `sheet`, solid `sheet_solid`, translucent `well`/`control`/`control_hover`/`control_pressed`, L2 `overlay`/`overlay_solid`/`raised`, and integrated titlebar states. Text is at least 4.5:1, and focus rings, selection marks and input boundaries are at least 3:1.
+Every preset and derived `hue:<0-359>` colourway must pass unrounded WCAG 2.2 AA contrast gates across all six groups (`{light, dark, oled} x {translucent-reference, opaque-fallback}`), plus `alpha == 1.0` enforcement on OLED and opaque fallback groups.
 
-| 前景 | 背景 | 浅色 | 深色 | 用途 |
-| --- | --- | --- | --- | --- |
-| `ink` | `sheet_solid` | 16.84 (`#1F1B17` / `#FFFDF9`) | 13.43 (`#F5F1EB` / `#2B2521`) | 标题与主文字，实色回退面板 |
-| `ink` | `sheet` 最差合成（含色斑） | 15.22 (`#1F1B17` / `#FAF0E7`) | 13.43 (`#F5F1EB` / `#2B2521`) | 标题与主文字，毛玻璃面板 |
-| `body` | `sheet_solid` | 11.41 (`#3D3833` / `#FFFDF9`) | 11.01 (`#E2DBD2` / `#2B2521`) | 正文与按钮文字，实色回退面板 |
-| `body` | `sheet` 最差合成 | 10.31 (`#3D3833` / `#FAF0E7`) | 11.01 (`#E2DBD2` / `#2B2521`) | 正文与按钮文字，毛玻璃面板 |
-| `muted` | `sheet` 最差合成 | 7.63 (`#524B44` / `#FAF0E7`) | 8.40 (`#C8C0B6` / `#2B2521`) | 次要文字，毛玻璃面板 |
-| `muted` | `well` 最差合成 | 6.97 (`#524B44` / `#F0E6DE`) | 9.48 (`#C8C0B6` / `#201B18`) | 次要文字，半透凹槽 |
-| `muted` | `control_pressed` 最差合成 | 5.58 (`#524B44` / `#D8CFC7`) | 5.18 (`#C8C0B6` / `#4B4641`) | 次要文字，按下的中性控件 |
-| `accent_text` | `sheet` 最差合成 | 6.86 (`#8A3B1E` / `#FAF0E7`) | 8.29 (`#F0B296` / `#2B2521`) | 强调文字与链接 |
-| `accent_text` | `control` 最差合成 | 5.92 (`#8A3B1E` / `#EAE0D7`) | 6.62 (`#F0B296` / `#3B3531`) | 橙色文字压中性控件 |
-| `accent_text` | `accent_wash` | 6.35 (`#8A3B1E` / `#F7E6DC`) | 7.50 (`#F0B296` / `#3A2A22`) | 橙色文字压选中洗底 |
-| `success` | `sheet` 最差合成 | 7.74 (`#215534` / `#FAF0E7`) | 8.25 (`#8DCEA0` / `#2B2521`) | 成功状态文字与标记 |
-| `warning` | `sheet` 最差合成 | 7.68 (`#6B430A` / `#FAF0E7`) | 8.25 (`#E8B774` / `#2B2521`) | 警告状态文字与标记 |
-| `warning` | `sheet_solid` | 8.50 (`#6B430A` / `#FFFDF9`) | 8.25 (`#E8B774` / `#2B2521`) | 警告文字，实色面板 |
-| `error` | `sheet` 最差合成 | 7.84 (`#872A22` / `#FAF0E7`) | 8.43 (`#FFACA7` / `#2B2521`) | 错误状态文字与标记 |
-| `error` | `error_wash` | 7.15 (`#872A22` / `#F8E3DF`) | 7.94 (`#FFACA7` / `#3B2523`) | 停止/危险文字 |
-| `on_accent` | `accent` | 5.65 (`#1F1712` / `#D97757`) | 5.65 (`#1F1712` / `#D97757`) | 主按钮文字 |
-| `on_accent` | `accent_pressed` | 4.71 (`#1F1712` / `#C9694A`) | 4.71 (`#1F1712` / `#C9694A`) | 主按钮按下 |
-| `#FFFFFF` | `accent` | 3.12 (`#FFFFFF` / `#D97757`) | 3.12 (`#FFFFFF` / `#D97757`) | 白字压橙色，禁止 |
-| `focus` | `sheet` 最差合成 | 6.86 (`#8A3B1E` / `#FAF0E7`) | 8.29 (`#F0B296` / `#2B2521`) | 焦点环与选中标记，玻璃纸 |
-| `focus` | `control_pressed` 最差合成 | 5.02 (`#8A3B1E` / `#D8CFC7`) | 5.11 (`#F0B296` / `#4B4641`) | 焦点环压最深中性填充 |
-| `focus` | `segment` | 7.71 (`#8A3B1E` / `#FFFFFF`) | 4.50 (`#F0B296` / `#544E48`) | 选中分段上的选中标记 |
-| `ink` | `segment` | 17.11 (`#1F1B17` / `#FFFFFF`) | 7.29 (`#F5F1EB` / `#544E48`) | 选中分段文字 |
-| `border` | `well` 最差合成 | 3.58 (`#7F776E` / `#F0E6DE`) | 5.15 (`#958C81` / `#201B18`) | 输入框与线框边界 |
-| `ink` / `muted` | `overlay` 最差合成 | 16.60 / 8.32 | 12.07 / 7.55 | 浮层正文与次要文字 |
-| `muted` / `accent_text` | `overlay_pressed` 最差合成 | 6.05 / 5.43 (`#DBD8D6`) | 4.70 / 4.64 (`#524C47`) | L2 浮层按下态次要与强调文字 |
-| `ink` / `Utility` 按钮 | L0 底场与色斑最差合成 | 12.33 / 6.17 (`#F1D6C1`) | 14.78 / 7.58 (`#271C14`) | 首页顶栏与设置页标题/关闭行 |
-| `titlebar_ink` / `icon` | 底场与色斑最差合成 | 12.33 (`#1F1B17` / `#F1D6C1`) | 14.78 (`#F5F1EB` / `#271C14`) | 一体化标题栏激活状态 |
-| `titlebar_inactive_ink` / `icon` | 底场与色斑最差合成 | 6.18 (`#524B44` / `#F1D6C1`) | 6.76 (`#ACA49A` / `#271C14`) | 一体化标题栏失焦状态 |
-| `titlebar_icon` | `titlebar_control_hover` 最差 | 10.58 (`#1F1B17` / `#E0C7B3`) | 11.42 (`#F5F1EB` / `#3A3029`) | 标题栏激活控制按钮悬停 |
-| `titlebar_icon` | `titlebar_control_pressed` 最差 | 9.42 (`#1F1B17` / `#D4BCA9`) | 9.28 (`#F5F1EB` / `#473E37`) | 标题栏激活控制按钮按下 |
-| `titlebar_inactive_icon` | `titlebar_control_hover` 最差 | 5.30 (`#524B44` / `#E0C7B3`) | 5.22 (`#ACA49A` / `#3A3029`) | 标题栏失焦控制按钮悬停 |
-| `titlebar_on_close` | `titlebar_close_hover` | 5.57 (`#FFFDF9` / `#C42B1C`) | 5.57 (`#FFFDF9` / `#C42B1C`) | 标题栏关闭按钮悬停 |
-| `titlebar_on_close` | `titlebar_close_pressed` | 7.19 (`#FFFDF9` / `#A62317`) | 7.19 (`#FFFDF9` / `#A62317`) | 标题栏关闭按钮按下 |
-| `titlebar_ink` | `titlebar_inactive_ink` | 1.99 (`#1F1B17` / `#524B44`) | 2.19 (`#F5F1EB` / `#ACA49A`) | 标题栏激活与失焦区分（≥ 1.8） |
+<!-- palette:begin contrast -->
+Light translucent-reference contrast (composited over `#F3F3F3`):
 
-## Writing Tone
+| ID | 前景 | 背景 | 比值 | 门槛 | 用途 |
+| --- | --- | --- | --- | --- | --- |
+| `ink-window-bg` | `#1A1A1A` | `#F3F3F3` | 15.68 | 4.5 | 正文/标题,窗口参考底 |
+| `ink-content-bg` | `#1A1A1A` | `#F9F9F9` | 16.53 | 4.5 | 正文/标题,内容画布 |
+| `ink-tile-bg` | `#1A1A1A` | `#FBFBFB` | 16.82 | 4.5 | 正文/标题,瓷砖/入口面 |
+| `ink-card-bg` | `#1A1A1A` | `#FCFCFC` | 16.96 | 4.5 | 正文/标题,设置卡片面 |
+| `ink-bar-bg` | `#1A1A1A` | `#FBFBFB` | 16.82 | 4.5 | 正文/标题,顶栏/命令栏 |
+| `ink-hover` | `#1A1A1A` | `#E9E9E9` | 14.34 | 4.5 | 正文/标题,悬停态 |
+| `ink-pressed` | `#1A1A1A` | `#E0E0E0` | 13.18 | 4.5 | 正文/标题,按压态 |
+| `ink-selection` | `#1A1A1A` | `#EEE3DE` | 13.82 | 4.5 | 正文/标题,选中态 |
+| `muted-window-bg` | `#595959` | `#F3F3F3` | 6.31 | 4.5 | 次要文字,窗口参考底 |
+| `muted-content-bg` | `#595959` | `#F9F9F9` | 6.65 | 4.5 | 次要文字,内容画布 |
+| `muted-tile-bg` | `#595959` | `#FBFBFB` | 6.77 | 4.5 | 次要文字,瓷砖/入口面 |
+| `muted-card-bg` | `#595959` | `#FCFCFC` | 6.83 | 4.5 | 次要文字,设置卡片面 |
+| `muted-bar-bg` | `#595959` | `#FBFBFB` | 6.77 | 4.5 | 次要文字,顶栏/命令栏 |
+| `muted-hover` | `#595959` | `#E9E9E9` | 5.77 | 4.5 | 次要文字,悬停态 |
+| `muted-pressed` | `#595959` | `#E0E0E0` | 5.31 | 4.5 | 次要文字,按压态 |
+| `muted-selection` | `#595959` | `#EEE3DE` | 5.56 | 4.5 | 次要文字,选中态 |
+| `accent-text-window-bg` | `#8C3510` | `#F3F3F3` | 7.19 | 4.5 | 强调链接/文字,窗口参考底 |
+| `accent-text-content-bg` | `#8C3510` | `#F9F9F9` | 7.58 | 4.5 | 强调链接/文字,内容画布 |
+| `accent-text-tile-bg` | `#8C3510` | `#FBFBFB` | 7.71 | 4.5 | 强调链接/文字,瓷砖/入口面 |
+| `accent-text-card-bg` | `#8C3510` | `#FCFCFC` | 7.78 | 4.5 | 强调链接/文字,设置卡片面 |
+| `accent-text-bar-bg` | `#8C3510` | `#FBFBFB` | 7.71 | 4.5 | 强调链接/文字,顶栏/命令栏 |
+| `accent-text-hover` | `#8C3510` | `#E9E9E9` | 6.57 | 4.5 | 强调链接/文字,悬停态 |
+| `accent-text-pressed` | `#8C3510` | `#E0E0E0` | 6.04 | 4.5 | 强调链接/文字,按压态 |
+| `accent-text-selection` | `#8C3510` | `#EEE3DE` | 6.34 | 4.5 | 强调链接/文字,选中态 |
+| `on-accent-accent` | `#FFFFFF` | `#9E3E14` | 6.66 | 4.5 | 主按钮/强调块前景字 |
+| `danger-window-bg` | `#B91C1C` | `#F3F3F3` | 5.83 | 4.5 | 危险/报错文字,窗口参考底 |
+| `danger-content-bg` | `#B91C1C` | `#F9F9F9` | 6.15 | 4.5 | 危险/报错文字,内容画布 |
+| `danger-tile-bg` | `#B91C1C` | `#FBFBFB` | 6.25 | 4.5 | 危险/报错文字,瓷砖/入口面 |
+| `danger-card-bg` | `#B91C1C` | `#FCFCFC` | 6.31 | 4.5 | 危险/报错文字,设置卡片面 |
+| `danger-bar-bg` | `#B91C1C` | `#FBFBFB` | 6.25 | 4.5 | 危险/报错文字,顶栏/命令栏 |
+| `control-edge-window-bg` | `#757575` | `#F3F3F3` | 4.15 | 3 | 控件边界,窗口参考底 |
+| `control-edge-content-bg` | `#787878` | `#F9F9F9` | 4.19 | 3 | 控件边界,内容画布 |
+| `control-edge-tile-bg` | `#787878` | `#FBFBFB` | 4.27 | 3 | 控件边界,瓷砖/入口面 |
+| `control-edge-card-bg` | `#797979` | `#FCFCFC` | 4.24 | 3 | 控件边界,设置卡片面 |
+| `control-edge-bar-bg` | `#787878` | `#FBFBFB` | 4.27 | 3 | 控件边界,顶栏/命令栏 |
+| `control-edge-hover` | `#707070` | `#E9E9E9` | 4.08 | 3 | 控件边界,悬停态 |
+| `control-edge-pressed` | `#6C6C6C` | `#E0E0E0` | 3.98 | 3 | 控件边界,按压态 |
+| `accent-focus-window-bg` | `#9E3E14` | `#F3F3F3` | 6.00 | 3 | 焦点环/选中指示,窗口参考底 |
+| `accent-focus-content-bg` | `#9E3E14` | `#F9F9F9` | 6.33 | 3 | 焦点环/选中指示,内容画布 |
+| `accent-focus-tile-bg` | `#9E3E14` | `#FBFBFB` | 6.44 | 3 | 焦点环/选中指示,瓷砖/入口面 |
+| `accent-focus-card-bg` | `#9E3E14` | `#FCFCFC` | 6.49 | 3 | 焦点环/选中指示,设置卡片面 |
+| `accent-focus-bar-bg` | `#9E3E14` | `#FBFBFB` | 6.44 | 3 | 焦点环/选中指示,顶栏/命令栏 |
+| `border-window-bg` | `#E0E0E0` | `#F3F3F3` | 1.19 | 只报告 | 装饰边框,只报告,窗口参考底 |
+| `border-card-bg` | `#E8E8E8` | `#FCFCFC` | 1.19 | 只报告 | 装饰边框,只报告,设置卡片面 |
+| `divider-window-bg` | `#E4E4E4` | `#F3F3F3` | 1.15 | 只报告 | 装饰分割线,只报告,窗口参考底 |
+| `divider-card-bg` | `#EDEDED` | `#FCFCFC` | 1.14 | 只报告 | 装饰分割线,只报告,设置卡片面 |
+<!-- palette:end contrast -->
 
-State the status, then the number, then the action. Keep labels short. No slogan and no marketing headline. Do not tighten Chinese text to match the Latin number tracking.
+<!-- palette:begin contrast-dark -->
+Dark translucent-reference contrast (composited over `#202020`):
+
+| ID | 前景 | 背景 | 比值 | 门槛 | 用途 |
+| --- | --- | --- | --- | --- | --- |
+| `ink-window-bg` | `#F3F3F3` | `#202020` | 14.68 | 4.5 | 正文/标题,窗口参考底 |
+| `ink-content-bg` | `#F3F3F3` | `#292929` | 13.11 | 4.5 | 正文/标题,内容画布 |
+| `ink-tile-bg` | `#F3F3F3` | `#2D2D2D` | 12.41 | 4.5 | 正文/标题,瓷砖/入口面 |
+| `ink-card-bg` | `#F3F3F3` | `#303030` | 11.89 | 4.5 | 正文/标题,设置卡片面 |
+| `ink-bar-bg` | `#F3F3F3` | `#242424` | 13.99 | 4.5 | 正文/标题,顶栏/命令栏 |
+| `ink-hover` | `#F3F3F3` | `#323232` | 11.55 | 4.5 | 正文/标题,悬停态 |
+| `ink-pressed` | `#F3F3F3` | `#2B2B2B` | 12.76 | 4.5 | 正文/标题,按压态 |
+| `ink-selection` | `#F3F3F3` | `#4D3E36` | 9.20 | 4.5 | 正文/标题,选中态 |
+| `muted-window-bg` | `#B4B4B4` | `#202020` | 7.86 | 4.5 | 次要文字,窗口参考底 |
+| `muted-content-bg` | `#B4B4B4` | `#292929` | 7.02 | 4.5 | 次要文字,内容画布 |
+| `muted-tile-bg` | `#B4B4B4` | `#2D2D2D` | 6.64 | 4.5 | 次要文字,瓷砖/入口面 |
+| `muted-card-bg` | `#B4B4B4` | `#303030` | 6.37 | 4.5 | 次要文字,设置卡片面 |
+| `muted-bar-bg` | `#B4B4B4` | `#242424` | 7.49 | 4.5 | 次要文字,顶栏/命令栏 |
+| `muted-hover` | `#B4B4B4` | `#323232` | 6.18 | 4.5 | 次要文字,悬停态 |
+| `muted-pressed` | `#B4B4B4` | `#2B2B2B` | 6.83 | 4.5 | 次要文字,按压态 |
+| `muted-selection` | `#B4B4B4` | `#4D3E36` | 4.92 | 4.5 | 次要文字,选中态 |
+| `accent-text-window-bg` | `#F6B089` | `#202020` | 8.91 | 4.5 | 强调链接/文字,窗口参考底 |
+| `accent-text-content-bg` | `#F6B089` | `#292929` | 7.96 | 4.5 | 强调链接/文字,内容画布 |
+| `accent-text-tile-bg` | `#F6B089` | `#2D2D2D` | 7.54 | 4.5 | 强调链接/文字,瓷砖/入口面 |
+| `accent-text-card-bg` | `#F6B089` | `#303030` | 7.22 | 4.5 | 强调链接/文字,设置卡片面 |
+| `accent-text-bar-bg` | `#F6B089` | `#242424` | 8.49 | 4.5 | 强调链接/文字,顶栏/命令栏 |
+| `accent-text-hover` | `#F6B089` | `#323232` | 7.01 | 4.5 | 强调链接/文字,悬停态 |
+| `accent-text-pressed` | `#F6B089` | `#2B2B2B` | 7.75 | 4.5 | 强调链接/文字,按压态 |
+| `accent-text-selection` | `#F6B089` | `#4D3E36` | 5.58 | 4.5 | 强调链接/文字,选中态 |
+| `on-accent-accent` | `#101418` | `#F2A072` | 8.85 | 4.5 | 主按钮/强调块前景字 |
+| `danger-window-bg` | `#FF99A4` | `#202020` | 8.03 | 4.5 | 危险/报错文字,窗口参考底 |
+| `danger-content-bg` | `#FF99A4` | `#292929` | 7.17 | 4.5 | 危险/报错文字,内容画布 |
+| `danger-tile-bg` | `#FF99A4` | `#2D2D2D` | 6.78 | 4.5 | 危险/报错文字,瓷砖/入口面 |
+| `danger-card-bg` | `#FF99A4` | `#303030` | 6.50 | 4.5 | 危险/报错文字,设置卡片面 |
+| `danger-bar-bg` | `#FF99A4` | `#242424` | 7.65 | 4.5 | 危险/报错文字,顶栏/命令栏 |
+| `control-edge-window-bg` | `#9B9B9B` | `#202020` | 5.86 | 3 | 控件边界,窗口参考底 |
+| `control-edge-content-bg` | `#9F9F9F` | `#292929` | 5.50 | 3 | 控件边界,内容画布 |
+| `control-edge-tile-bg` | `#A1A1A1` | `#2D2D2D` | 5.33 | 3 | 控件边界,瓷砖/入口面 |
+| `control-edge-card-bg` | `#A2A2A2` | `#303030` | 5.17 | 3 | 控件边界,设置卡片面 |
+| `control-edge-bar-bg` | `#9C9C9C` | `#242424` | 5.65 | 3 | 控件边界,顶栏/命令栏 |
+| `control-edge-hover` | `#A3A3A3` | `#323232` | 5.08 | 3 | 控件边界,悬停态 |
+| `control-edge-pressed` | `#A0A0A0` | `#2B2B2B` | 5.41 | 3 | 控件边界,按压态 |
+| `accent-focus-window-bg` | `#F2A072` | `#202020` | 7.79 | 3 | 焦点环/选中指示,窗口参考底 |
+| `accent-focus-content-bg` | `#F2A072` | `#292929` | 6.96 | 3 | 焦点环/选中指示,内容画布 |
+| `accent-focus-tile-bg` | `#F2A072` | `#2D2D2D` | 6.59 | 3 | 焦点环/选中指示,瓷砖/入口面 |
+| `accent-focus-card-bg` | `#F2A072` | `#303030` | 6.31 | 3 | 焦点环/选中指示,设置卡片面 |
+| `accent-focus-bar-bg` | `#F2A072` | `#242424` | 7.43 | 3 | 焦点环/选中指示,顶栏/命令栏 |
+| `border-window-bg` | `#343434` | `#202020` | 1.31 | 只报告 | 装饰边框,只报告,窗口参考底 |
+| `border-card-bg` | `#434343` | `#303030` | 1.33 | 只报告 | 装饰边框,只报告,设置卡片面 |
+| `divider-window-bg` | `#303030` | `#202020` | 1.23 | 只报告 | 装饰分割线,只报告,窗口参考底 |
+| `divider-card-bg` | `#3E3E3E` | `#303030` | 1.23 | 只报告 | 装饰分割线,只报告,设置卡片面 |
+<!-- palette:end contrast-dark -->
+
+<!-- palette:begin contrast-oled -->
+OLED Pure Black (`#000000`, `alpha == 1.0`) contrast:
+
+| ID | 前景 | 背景 | 比值 | 门槛 | 用途 |
+| --- | --- | --- | --- | --- | --- |
+| `ink-window-bg` | `#F5F5F5` | `#000000` | 19.26 | 4.5 | 正文/标题,窗口参考底 |
+| `ink-content-bg` | `#F5F5F5` | `#0B0B0B` | 18.05 | 4.5 | 正文/标题,内容画布 |
+| `ink-tile-bg` | `#F5F5F5` | `#121212` | 17.18 | 4.5 | 正文/标题,瓷砖/入口面 |
+| `ink-card-bg` | `#F5F5F5` | `#161616` | 16.60 | 4.5 | 正文/标题,设置卡片面 |
+| `ink-bar-bg` | `#F5F5F5` | `#0A0A0A` | 18.16 | 4.5 | 正文/标题,顶栏/命令栏 |
+| `ink-hover` | `#F5F5F5` | `#1E1E1E` | 15.29 | 4.5 | 正文/标题,悬停态 |
+| `ink-pressed` | `#F5F5F5` | `#141414` | 16.90 | 4.5 | 正文/标题,按压态 |
+| `ink-selection` | `#F5F5F5` | `#35261E` | 13.31 | 4.5 | 正文/标题,选中态 |
+| `muted-window-bg` | `#ADADAD` | `#000000` | 9.36 | 4.5 | 次要文字,窗口参考底 |
+| `muted-content-bg` | `#ADADAD` | `#0B0B0B` | 8.77 | 4.5 | 次要文字,内容画布 |
+| `muted-tile-bg` | `#ADADAD` | `#121212` | 8.35 | 4.5 | 次要文字,瓷砖/入口面 |
+| `muted-card-bg` | `#ADADAD` | `#161616` | 8.06 | 4.5 | 次要文字,设置卡片面 |
+| `muted-bar-bg` | `#ADADAD` | `#0A0A0A` | 8.82 | 4.5 | 次要文字,顶栏/命令栏 |
+| `muted-hover` | `#ADADAD` | `#1E1E1E` | 7.43 | 4.5 | 次要文字,悬停态 |
+| `muted-pressed` | `#ADADAD` | `#141414` | 8.21 | 4.5 | 次要文字,按压态 |
+| `muted-selection` | `#ADADAD` | `#35261E` | 6.47 | 4.5 | 次要文字,选中态 |
+| `accent-text-window-bg` | `#F6B089` | `#000000` | 11.49 | 4.5 | 强调链接/文字,窗口参考底 |
+| `accent-text-content-bg` | `#F6B089` | `#0B0B0B` | 10.77 | 4.5 | 强调链接/文字,内容画布 |
+| `accent-text-tile-bg` | `#F6B089` | `#121212` | 10.25 | 4.5 | 强调链接/文字,瓷砖/入口面 |
+| `accent-text-card-bg` | `#F6B089` | `#161616` | 9.90 | 4.5 | 强调链接/文字,设置卡片面 |
+| `accent-text-bar-bg` | `#F6B089` | `#0A0A0A` | 10.83 | 4.5 | 强调链接/文字,顶栏/命令栏 |
+| `accent-text-hover` | `#F6B089` | `#1E1E1E` | 9.12 | 4.5 | 强调链接/文字,悬停态 |
+| `accent-text-pressed` | `#F6B089` | `#141414` | 10.08 | 4.5 | 强调链接/文字,按压态 |
+| `accent-text-selection` | `#F6B089` | `#35261E` | 7.94 | 4.5 | 强调链接/文字,选中态 |
+| `on-accent-accent` | `#101418` | `#F2A072` | 8.85 | 4.5 | 主按钮/强调块前景字 |
+| `danger-window-bg` | `#FF99A4` | `#000000` | 10.34 | 4.5 | 危险/报错文字,窗口参考底 |
+| `danger-content-bg` | `#FF99A4` | `#0B0B0B` | 9.70 | 4.5 | 危险/报错文字,内容画布 |
+| `danger-tile-bg` | `#FF99A4` | `#121212` | 9.23 | 4.5 | 危险/报错文字,瓷砖/入口面 |
+| `danger-card-bg` | `#FF99A4` | `#161616` | 8.91 | 4.5 | 危险/报错文字,设置卡片面 |
+| `danger-bar-bg` | `#FF99A4` | `#0A0A0A` | 9.75 | 4.5 | 危险/报错文字,顶栏/命令栏 |
+| `control-edge-window-bg` | `#8A8A8A` | `#000000` | 6.08 | 3 | 控件边界,窗口参考底 |
+| `control-edge-content-bg` | `#8A8A8A` | `#0B0B0B` | 5.70 | 3 | 控件边界,内容画布 |
+| `control-edge-tile-bg` | `#8A8A8A` | `#121212` | 5.43 | 3 | 控件边界,瓷砖/入口面 |
+| `control-edge-card-bg` | `#8A8A8A` | `#161616` | 5.24 | 3 | 控件边界,设置卡片面 |
+| `control-edge-bar-bg` | `#8A8A8A` | `#0A0A0A` | 5.73 | 3 | 控件边界,顶栏/命令栏 |
+| `control-edge-hover` | `#8A8A8A` | `#1E1E1E` | 4.83 | 3 | 控件边界,悬停态 |
+| `control-edge-pressed` | `#8A8A8A` | `#141414` | 5.34 | 3 | 控件边界,按压态 |
+| `accent-focus-window-bg` | `#F2A072` | `#000000` | 10.05 | 3 | 焦点环/选中指示,窗口参考底 |
+| `accent-focus-content-bg` | `#F2A072` | `#0B0B0B` | 9.42 | 3 | 焦点环/选中指示,内容画布 |
+| `accent-focus-tile-bg` | `#F2A072` | `#121212` | 8.96 | 3 | 焦点环/选中指示,瓷砖/入口面 |
+| `accent-focus-card-bg` | `#F2A072` | `#161616` | 8.66 | 3 | 焦点环/选中指示,设置卡片面 |
+| `accent-focus-bar-bg` | `#F2A072` | `#0A0A0A` | 9.47 | 3 | 焦点环/选中指示,顶栏/命令栏 |
+| `border-window-bg` | `#262626` | `#000000` | 1.39 | 只报告 | 装饰边框,只报告,窗口参考底 |
+| `border-card-bg` | `#262626` | `#161616` | 1.20 | 只报告 | 装饰边框,只报告,设置卡片面 |
+| `divider-window-bg` | `#1F1F1F` | `#000000` | 1.27 | 只报告 | 装饰分割线,只报告,窗口参考底 |
+| `divider-card-bg` | `#1F1F1F` | `#161616` | 1.10 | 只报告 | 装饰分割线,只报告,设置卡片面 |
+<!-- palette:end contrast-oled -->
+
+<!-- palette:begin contrast-opaque -->
+Opaque fallback — Light (`alpha == 1.0`):
+
+| ID | 前景 | 背景 | 比值 | 门槛 | 用途 |
+| --- | --- | --- | --- | --- | --- |
+| `ink-window-bg` | `#1A1A1A` | `#F3F3F3` | 15.68 | 4.5 | 正文/标题,窗口参考底 |
+| `ink-content-bg` | `#1A1A1A` | `#F9F9F9` | 16.53 | 4.5 | 正文/标题,内容画布 |
+| `ink-tile-bg` | `#1A1A1A` | `#FBFBFB` | 16.82 | 4.5 | 正文/标题,瓷砖/入口面 |
+| `ink-card-bg` | `#1A1A1A` | `#FCFCFC` | 16.96 | 4.5 | 正文/标题,设置卡片面 |
+| `ink-bar-bg` | `#1A1A1A` | `#FBFBFB` | 16.82 | 4.5 | 正文/标题,顶栏/命令栏 |
+| `ink-hover` | `#1A1A1A` | `#E9E9E9` | 14.34 | 4.5 | 正文/标题,悬停态 |
+| `ink-pressed` | `#1A1A1A` | `#E0E0E0` | 13.18 | 4.5 | 正文/标题,按压态 |
+| `ink-selection` | `#1A1A1A` | `#EEE3DE` | 13.82 | 4.5 | 正文/标题,选中态 |
+| `muted-window-bg` | `#595959` | `#F3F3F3` | 6.31 | 4.5 | 次要文字,窗口参考底 |
+| `muted-content-bg` | `#595959` | `#F9F9F9` | 6.65 | 4.5 | 次要文字,内容画布 |
+| `muted-tile-bg` | `#595959` | `#FBFBFB` | 6.77 | 4.5 | 次要文字,瓷砖/入口面 |
+| `muted-card-bg` | `#595959` | `#FCFCFC` | 6.83 | 4.5 | 次要文字,设置卡片面 |
+| `muted-bar-bg` | `#595959` | `#FBFBFB` | 6.77 | 4.5 | 次要文字,顶栏/命令栏 |
+| `muted-hover` | `#595959` | `#E9E9E9` | 5.77 | 4.5 | 次要文字,悬停态 |
+| `muted-pressed` | `#595959` | `#E0E0E0` | 5.31 | 4.5 | 次要文字,按压态 |
+| `muted-selection` | `#595959` | `#EEE3DE` | 5.56 | 4.5 | 次要文字,选中态 |
+| `accent-text-window-bg` | `#8C3510` | `#F3F3F3` | 7.19 | 4.5 | 强调链接/文字,窗口参考底 |
+| `accent-text-content-bg` | `#8C3510` | `#F9F9F9` | 7.58 | 4.5 | 强调链接/文字,内容画布 |
+| `accent-text-tile-bg` | `#8C3510` | `#FBFBFB` | 7.71 | 4.5 | 强调链接/文字,瓷砖/入口面 |
+| `accent-text-card-bg` | `#8C3510` | `#FCFCFC` | 7.78 | 4.5 | 强调链接/文字,设置卡片面 |
+| `accent-text-bar-bg` | `#8C3510` | `#FBFBFB` | 7.71 | 4.5 | 强调链接/文字,顶栏/命令栏 |
+| `accent-text-hover` | `#8C3510` | `#E9E9E9` | 6.57 | 4.5 | 强调链接/文字,悬停态 |
+| `accent-text-pressed` | `#8C3510` | `#E0E0E0` | 6.04 | 4.5 | 强调链接/文字,按压态 |
+| `accent-text-selection` | `#8C3510` | `#EEE3DE` | 6.34 | 4.5 | 强调链接/文字,选中态 |
+| `on-accent-accent` | `#FFFFFF` | `#9E3E14` | 6.66 | 4.5 | 主按钮/强调块前景字 |
+| `danger-window-bg` | `#B91C1C` | `#F3F3F3` | 5.83 | 4.5 | 危险/报错文字,窗口参考底 |
+| `danger-content-bg` | `#B91C1C` | `#F9F9F9` | 6.15 | 4.5 | 危险/报错文字,内容画布 |
+| `danger-tile-bg` | `#B91C1C` | `#FBFBFB` | 6.25 | 4.5 | 危险/报错文字,瓷砖/入口面 |
+| `danger-card-bg` | `#B91C1C` | `#FCFCFC` | 6.31 | 4.5 | 危险/报错文字,设置卡片面 |
+| `danger-bar-bg` | `#B91C1C` | `#FBFBFB` | 6.25 | 4.5 | 危险/报错文字,顶栏/命令栏 |
+| `control-edge-window-bg` | `#757575` | `#F3F3F3` | 4.15 | 3 | 控件边界,窗口参考底 |
+| `control-edge-content-bg` | `#757575` | `#F9F9F9` | 4.38 | 3 | 控件边界,内容画布 |
+| `control-edge-tile-bg` | `#757575` | `#FBFBFB` | 4.45 | 3 | 控件边界,瓷砖/入口面 |
+| `control-edge-card-bg` | `#757575` | `#FCFCFC` | 4.49 | 3 | 控件边界,设置卡片面 |
+| `control-edge-bar-bg` | `#757575` | `#FBFBFB` | 4.45 | 3 | 控件边界,顶栏/命令栏 |
+| `control-edge-hover` | `#757575` | `#E9E9E9` | 3.80 | 3 | 控件边界,悬停态 |
+| `control-edge-pressed` | `#757575` | `#E0E0E0` | 3.49 | 3 | 控件边界,按压态 |
+| `accent-focus-window-bg` | `#9E3E14` | `#F3F3F3` | 6.00 | 3 | 焦点环/选中指示,窗口参考底 |
+| `accent-focus-content-bg` | `#9E3E14` | `#F9F9F9` | 6.33 | 3 | 焦点环/选中指示,内容画布 |
+| `accent-focus-tile-bg` | `#9E3E14` | `#FBFBFB` | 6.44 | 3 | 焦点环/选中指示,瓷砖/入口面 |
+| `accent-focus-card-bg` | `#9E3E14` | `#FCFCFC` | 6.49 | 3 | 焦点环/选中指示,设置卡片面 |
+| `accent-focus-bar-bg` | `#9E3E14` | `#FBFBFB` | 6.44 | 3 | 焦点环/选中指示,顶栏/命令栏 |
+| `border-window-bg` | `#E0E0E0` | `#F3F3F3` | 1.19 | 只报告 | 装饰边框,只报告,窗口参考底 |
+| `border-card-bg` | `#E0E0E0` | `#FCFCFC` | 1.29 | 只报告 | 装饰边框,只报告,设置卡片面 |
+| `divider-window-bg` | `#E4E4E4` | `#F3F3F3` | 1.15 | 只报告 | 装饰分割线,只报告,窗口参考底 |
+| `divider-card-bg` | `#E4E4E4` | `#FCFCFC` | 1.24 | 只报告 | 装饰分割线,只报告,设置卡片面 |
+
+Opaque fallback — Dark (`alpha == 1.0`):
+
+| ID | 前景 | 背景 | 比值 | 门槛 | 用途 |
+| --- | --- | --- | --- | --- | --- |
+| `ink-window-bg` | `#F3F3F3` | `#202020` | 14.68 | 4.5 | 正文/标题,窗口参考底 |
+| `ink-content-bg` | `#F3F3F3` | `#292929` | 13.11 | 4.5 | 正文/标题,内容画布 |
+| `ink-tile-bg` | `#F3F3F3` | `#2D2D2D` | 12.41 | 4.5 | 正文/标题,瓷砖/入口面 |
+| `ink-card-bg` | `#F3F3F3` | `#303030` | 11.89 | 4.5 | 正文/标题,设置卡片面 |
+| `ink-bar-bg` | `#F3F3F3` | `#242424` | 13.99 | 4.5 | 正文/标题,顶栏/命令栏 |
+| `ink-hover` | `#F3F3F3` | `#323232` | 11.55 | 4.5 | 正文/标题,悬停态 |
+| `ink-pressed` | `#F3F3F3` | `#2B2B2B` | 12.76 | 4.5 | 正文/标题,按压态 |
+| `ink-selection` | `#F3F3F3` | `#4D3E36` | 9.20 | 4.5 | 正文/标题,选中态 |
+| `muted-window-bg` | `#B4B4B4` | `#202020` | 7.86 | 4.5 | 次要文字,窗口参考底 |
+| `muted-content-bg` | `#B4B4B4` | `#292929` | 7.02 | 4.5 | 次要文字,内容画布 |
+| `muted-tile-bg` | `#B4B4B4` | `#2D2D2D` | 6.64 | 4.5 | 次要文字,瓷砖/入口面 |
+| `muted-card-bg` | `#B4B4B4` | `#303030` | 6.37 | 4.5 | 次要文字,设置卡片面 |
+| `muted-bar-bg` | `#B4B4B4` | `#242424` | 7.49 | 4.5 | 次要文字,顶栏/命令栏 |
+| `muted-hover` | `#B4B4B4` | `#323232` | 6.18 | 4.5 | 次要文字,悬停态 |
+| `muted-pressed` | `#B4B4B4` | `#2B2B2B` | 6.83 | 4.5 | 次要文字,按压态 |
+| `muted-selection` | `#B4B4B4` | `#4D3E36` | 4.92 | 4.5 | 次要文字,选中态 |
+| `accent-text-window-bg` | `#F6B089` | `#202020` | 8.91 | 4.5 | 强调链接/文字,窗口参考底 |
+| `accent-text-content-bg` | `#F6B089` | `#292929` | 7.96 | 4.5 | 强调链接/文字,内容画布 |
+| `accent-text-tile-bg` | `#F6B089` | `#2D2D2D` | 7.54 | 4.5 | 强调链接/文字,瓷砖/入口面 |
+| `accent-text-card-bg` | `#F6B089` | `#303030` | 7.22 | 4.5 | 强调链接/文字,设置卡片面 |
+| `accent-text-bar-bg` | `#F6B089` | `#242424` | 8.49 | 4.5 | 强调链接/文字,顶栏/命令栏 |
+| `accent-text-hover` | `#F6B089` | `#323232` | 7.01 | 4.5 | 强调链接/文字,悬停态 |
+| `accent-text-pressed` | `#F6B089` | `#2B2B2B` | 7.75 | 4.5 | 强调链接/文字,按压态 |
+| `accent-text-selection` | `#F6B089` | `#4D3E36` | 5.58 | 4.5 | 强调链接/文字,选中态 |
+| `on-accent-accent` | `#101418` | `#F2A072` | 8.85 | 4.5 | 主按钮/强调块前景字 |
+| `danger-window-bg` | `#FF99A4` | `#202020` | 8.03 | 4.5 | 危险/报错文字,窗口参考底 |
+| `danger-content-bg` | `#FF99A4` | `#292929` | 7.17 | 4.5 | 危险/报错文字,内容画布 |
+| `danger-tile-bg` | `#FF99A4` | `#2D2D2D` | 6.78 | 4.5 | 危险/报错文字,瓷砖/入口面 |
+| `danger-card-bg` | `#FF99A4` | `#303030` | 6.50 | 4.5 | 危险/报错文字,设置卡片面 |
+| `danger-bar-bg` | `#FF99A4` | `#242424` | 7.65 | 4.5 | 危险/报错文字,顶栏/命令栏 |
+| `control-edge-window-bg` | `#9B9B9B` | `#202020` | 5.86 | 3 | 控件边界,窗口参考底 |
+| `control-edge-content-bg` | `#9B9B9B` | `#292929` | 5.23 | 3 | 控件边界,内容画布 |
+| `control-edge-tile-bg` | `#9B9B9B` | `#2D2D2D` | 4.96 | 3 | 控件边界,瓷砖/入口面 |
+| `control-edge-card-bg` | `#9B9B9B` | `#303030` | 4.75 | 3 | 控件边界,设置卡片面 |
+| `control-edge-bar-bg` | `#9B9B9B` | `#242424` | 5.58 | 3 | 控件边界,顶栏/命令栏 |
+| `control-edge-hover` | `#9B9B9B` | `#323232` | 4.61 | 3 | 控件边界,悬停态 |
+| `control-edge-pressed` | `#9B9B9B` | `#2B2B2B` | 5.09 | 3 | 控件边界,按压态 |
+| `accent-focus-window-bg` | `#F2A072` | `#202020` | 7.79 | 3 | 焦点环/选中指示,窗口参考底 |
+| `accent-focus-content-bg` | `#F2A072` | `#292929` | 6.96 | 3 | 焦点环/选中指示,内容画布 |
+| `accent-focus-tile-bg` | `#F2A072` | `#2D2D2D` | 6.59 | 3 | 焦点环/选中指示,瓷砖/入口面 |
+| `accent-focus-card-bg` | `#F2A072` | `#303030` | 6.31 | 3 | 焦点环/选中指示,设置卡片面 |
+| `accent-focus-bar-bg` | `#F2A072` | `#242424` | 7.43 | 3 | 焦点环/选中指示,顶栏/命令栏 |
+| `border-window-bg` | `#343434` | `#202020` | 1.31 | 只报告 | 装饰边框,只报告,窗口参考底 |
+| `border-card-bg` | `#343434` | `#303030` | 1.06 | 只报告 | 装饰边框,只报告,设置卡片面 |
+| `divider-window-bg` | `#303030` | `#202020` | 1.23 | 只报告 | 装饰分割线,只报告,窗口参考底 |
+| `divider-card-bg` | `#303030` | `#303030` | 1.00 | 只报告 | 装饰分割线,只报告,设置卡片面 |
+
+Opaque fallback — OLED Pure Black (`alpha == 1.0`):
+
+| ID | 前景 | 背景 | 比值 | 门槛 | 用途 |
+| --- | --- | --- | --- | --- | --- |
+| `ink-window-bg` | `#F5F5F5` | `#000000` | 19.26 | 4.5 | 正文/标题,窗口参考底 |
+| `ink-content-bg` | `#F5F5F5` | `#0B0B0B` | 18.05 | 4.5 | 正文/标题,内容画布 |
+| `ink-tile-bg` | `#F5F5F5` | `#121212` | 17.18 | 4.5 | 正文/标题,瓷砖/入口面 |
+| `ink-card-bg` | `#F5F5F5` | `#161616` | 16.60 | 4.5 | 正文/标题,设置卡片面 |
+| `ink-bar-bg` | `#F5F5F5` | `#0A0A0A` | 18.16 | 4.5 | 正文/标题,顶栏/命令栏 |
+| `ink-hover` | `#F5F5F5` | `#1E1E1E` | 15.29 | 4.5 | 正文/标题,悬停态 |
+| `ink-pressed` | `#F5F5F5` | `#141414` | 16.90 | 4.5 | 正文/标题,按压态 |
+| `ink-selection` | `#F5F5F5` | `#35261E` | 13.31 | 4.5 | 正文/标题,选中态 |
+| `muted-window-bg` | `#ADADAD` | `#000000` | 9.36 | 4.5 | 次要文字,窗口参考底 |
+| `muted-content-bg` | `#ADADAD` | `#0B0B0B` | 8.77 | 4.5 | 次要文字,内容画布 |
+| `muted-tile-bg` | `#ADADAD` | `#121212` | 8.35 | 4.5 | 次要文字,瓷砖/入口面 |
+| `muted-card-bg` | `#ADADAD` | `#161616` | 8.06 | 4.5 | 次要文字,设置卡片面 |
+| `muted-bar-bg` | `#ADADAD` | `#0A0A0A` | 8.82 | 4.5 | 次要文字,顶栏/命令栏 |
+| `muted-hover` | `#ADADAD` | `#1E1E1E` | 7.43 | 4.5 | 次要文字,悬停态 |
+| `muted-pressed` | `#ADADAD` | `#141414` | 8.21 | 4.5 | 次要文字,按压态 |
+| `muted-selection` | `#ADADAD` | `#35261E` | 6.47 | 4.5 | 次要文字,选中态 |
+| `accent-text-window-bg` | `#F6B089` | `#000000` | 11.49 | 4.5 | 强调链接/文字,窗口参考底 |
+| `accent-text-content-bg` | `#F6B089` | `#0B0B0B` | 10.77 | 4.5 | 强调链接/文字,内容画布 |
+| `accent-text-tile-bg` | `#F6B089` | `#121212` | 10.25 | 4.5 | 强调链接/文字,瓷砖/入口面 |
+| `accent-text-card-bg` | `#F6B089` | `#161616` | 9.90 | 4.5 | 强调链接/文字,设置卡片面 |
+| `accent-text-bar-bg` | `#F6B089` | `#0A0A0A` | 10.83 | 4.5 | 强调链接/文字,顶栏/命令栏 |
+| `accent-text-hover` | `#F6B089` | `#1E1E1E` | 9.12 | 4.5 | 强调链接/文字,悬停态 |
+| `accent-text-pressed` | `#F6B089` | `#141414` | 10.08 | 4.5 | 强调链接/文字,按压态 |
+| `accent-text-selection` | `#F6B089` | `#35261E` | 7.94 | 4.5 | 强调链接/文字,选中态 |
+| `on-accent-accent` | `#101418` | `#F2A072` | 8.85 | 4.5 | 主按钮/强调块前景字 |
+| `danger-window-bg` | `#FF99A4` | `#000000` | 10.34 | 4.5 | 危险/报错文字,窗口参考底 |
+| `danger-content-bg` | `#FF99A4` | `#0B0B0B` | 9.70 | 4.5 | 危险/报错文字,内容画布 |
+| `danger-tile-bg` | `#FF99A4` | `#121212` | 9.23 | 4.5 | 危险/报错文字,瓷砖/入口面 |
+| `danger-card-bg` | `#FF99A4` | `#161616` | 8.91 | 4.5 | 危险/报错文字,设置卡片面 |
+| `danger-bar-bg` | `#FF99A4` | `#0A0A0A` | 9.75 | 4.5 | 危险/报错文字,顶栏/命令栏 |
+| `control-edge-window-bg` | `#8A8A8A` | `#000000` | 6.08 | 3 | 控件边界,窗口参考底 |
+| `control-edge-content-bg` | `#8A8A8A` | `#0B0B0B` | 5.70 | 3 | 控件边界,内容画布 |
+| `control-edge-tile-bg` | `#8A8A8A` | `#121212` | 5.43 | 3 | 控件边界,瓷砖/入口面 |
+| `control-edge-card-bg` | `#8A8A8A` | `#161616` | 5.24 | 3 | 控件边界,设置卡片面 |
+| `control-edge-bar-bg` | `#8A8A8A` | `#0A0A0A` | 5.73 | 3 | 控件边界,顶栏/命令栏 |
+| `control-edge-hover` | `#8A8A8A` | `#1E1E1E` | 4.83 | 3 | 控件边界,悬停态 |
+| `control-edge-pressed` | `#8A8A8A` | `#141414` | 5.34 | 3 | 控件边界,按压态 |
+| `accent-focus-window-bg` | `#F2A072` | `#000000` | 10.05 | 3 | 焦点环/选中指示,窗口参考底 |
+| `accent-focus-content-bg` | `#F2A072` | `#0B0B0B` | 9.42 | 3 | 焦点环/选中指示,内容画布 |
+| `accent-focus-tile-bg` | `#F2A072` | `#121212` | 8.96 | 3 | 焦点环/选中指示,瓷砖/入口面 |
+| `accent-focus-card-bg` | `#F2A072` | `#161616` | 8.66 | 3 | 焦点环/选中指示,设置卡片面 |
+| `accent-focus-bar-bg` | `#F2A072` | `#0A0A0A` | 9.47 | 3 | 焦点环/选中指示,顶栏/命令栏 |
+| `border-window-bg` | `#262626` | `#000000` | 1.39 | 只报告 | 装饰边框,只报告,窗口参考底 |
+| `border-card-bg` | `#262626` | `#161616` | 1.20 | 只报告 | 装饰边框,只报告,设置卡片面 |
+| `divider-window-bg` | `#1F1F1F` | `#000000` | 1.27 | 只报告 | 装饰分割线,只报告,窗口参考底 |
+| `divider-card-bg` | `#1F1F1F` | `#161616` | 1.10 | 只报告 | 装饰分割线,只报告,设置卡片面 |
+<!-- palette:end contrast-opaque -->
 
 ## Do's and Don'ts
 
 ### Do
 
-- Put presenter text and controls on a sheet, a well, a control or an overlay, except for the three surfaces explicitly calibrated over the warm L0 window field: the 32px integrated titlebar (using `titlebar-*` tokens), the Home top header row (`ink` wordmark + `Utility`/`Primary` pills), and the Settings page title/Close header row (`ink` title + `Utility` Close pill).
-- Use `{colors.primary}` with `{colors.on-primary}` for the one primary action in a view.
-- Use `{colors.focus}` for the 2px focus ring and selection marks.
-- Use `{colors.titlebar-close-hover}` and `{colors.titlebar-close-pressed}` with `{colors.titlebar-on-close}` exclusively for the integrated titlebar Close button's hover and press states.
-- Separate layers by opacity, edge, highlight, bottom ground shadow and lightness steps of one warm hue (ensuring `lum(sheet) > lum(well) > lum(control)` in Light, and `lum(field) < lum(sheet)` with `lum(well) < lum(sheet) < lum(control) < lum(segment)` in Dark).
-- Use the solid fallback (`sheet-solid` + 1px `hairline` without L1 highlight/shadow, `overlay-solid` + `overlay-edge` + elevation shadow, precomposited wells/controls, no blobs) only when `glass_effect` is off or OS reduced transparency / high contrast is enabled.
-- Set numbers in `tabular-nums`.
+- Stratify material pickers honestly by host OS capability and hide unsupported options.
+- Force opaque `Solid` (`alpha == 1.0`) unconditionally under High Contrast, Reduce Transparency, OLED Pure Black, Linux, and any backdrop or capture error.
+- Keep `control-edge` (`>= 3.0:1`) distinct from decorative `border` and `divider` hairlines.
+- Keep popups, menus, and secondary windows opaque on Windows 10 (`build < 22621`).
+- Honor reduced-motion settings for **Optical Lens** glides and **Liquid Control** capsule morphs.
 
 ### Don't
 
-- Don't request `WindowBackgroundAppearance::Blurred` or depend on desktop wallpaper blur behind the presenter window.
-- Don't put `overflow_hidden()` directly on an outer L1 `panel` or L2 `floating` element, or `ground_shadow` will be clipped.
-- Don't paint `control` fill onto unselected options sitting on a `segmented` track; keep them `Tint::TRANSPARENT` at rest.
-- Don't indent a whole-window sheet or draw an outer window stroke.
-- Don't outline every button. Use `border` only for inputs and frames that need a visible edge.
-- Don't add a second accent hue. No green or purple in presenter chrome; status colors stay in status text and marks, and titlebar close danger red (`#C42B1C` / `#A62317`) never appears on general buttons or panel fills.
-- Don't put white text on `#D97757`.
-- Don't mark selection with a prefixed glyph that changes button width.
-- Don't wrap a group of buttons in a colored shell.
-- Don't use Inter, Plus Jakarta Sans, or DM Sans.
-- Don't apply negative letter-spacing to Chinese running text.
-- Don't add a second outer shadow, a glow, or a neon gradient.
+- Never paint a synthesized gradient blob field or CSS `backdrop-filter` mimic inside GPUI when OS **System Backdrop** is available.
+- Never show non-functional placeholder **HyperGlass** sliders on operating systems that cannot honor them.
+- Never fork or patch upstream GPUI merely for visual glass polish.
+- Never let pure `#000000` or `#FFFFFF` leak into component rules outside `:root` / `:root[data-theme=...]` token blocks in Web/Tauri builds.
 
 ## Responsive Behavior
 
-| Condition | Window Background | Field | Sheet & Overlay |
-| --- | --- | --- | --- |
-| Glass on, system allows transparency & contrast normal (all widths, all Windows 10/11 & macOS/Linux hosts) | `Opaque` | 160° warm gradient + 3 cached SVG `<radialGradient>` blobs | `sheet` (`0.66`/`0.74`), `overlay` (`0.96`), `well`/`control` translucent, `sheet_edge` + highlight + `ground_shadow` |
-| Glass off (`general.glass_effect = false`) | `Opaque` | Solid 160° warm gradient (no blobs) | `sheet-solid` / `overlay-solid`, `hairline` edge, precomposited `well`/`control`, `glass_effect` preference preserved |
-| OS reduced transparency or high contrast enabled | `Opaque` | Solid 160° warm gradient (no blobs) | `sheet-solid` / `overlay-solid`, `hairline` edge, precomposited `well`/`control`, restores airy glass automatically once OS conditions clear |
-
-Pills stay pills. The focus ring stays 2px. Keyboard focus does not move or scale.
+- Collapse the `232 px` Settings navigation rail into a compact icon-only strip with tooltips below the narrow-pane threshold.
+- Wrap setting-card trailing controls onto their own row whenever remaining label width falls below `120 px`.
+- Switch toolbar/title strips into compact density metrics (`32 px` / `40 px` / `38 px`) on compact windows.
 
 ## Known Gaps
 
-- No chart palette.
-- If Figtree is unavailable, fall back to the system sans-serif and keep `"PingFang SC", "Noto Sans SC"` after the Latin family.
-- Title weight 650 needs the Figtree variable font. If only a static file is available, use 600.
-- PDF previews are still painted with square corners. The paint path is the slide surface shared with the audience window, which this restyle does not change.
+- Windows 11 native backdrop (`Mica` / `Mica Alt`), Solid Fallback, OLED Pure Black, and notes-free Previews Layout require interactive Windows 11 (`build >= 22621`) Track A / Track B desktop verification (tracked in `#29`).
+- macOS (`cfg(target_os = "macos")`) GPUI compilation/vibrancy rendering and Linux desktop native rendering are not verified on a Windows-only host.
+- Opt-in external DirectComposition HyperGlass, Optical Lens, Liquid Control, and Windows `WindowBackgroundAppearance::Blurred` are intentionally excluded per `ADR-012` and workspace `unsafe_code = "forbid"`.
 
-## Anti-slop Waivers
+## FerroStage Native Presenter
 
-- **Gate 29 (Ambient radial blobs)**: Waived by `style:airy-glass`. The `L0` window field paints up to three cached in-memory SVG `<radialGradient>` blobs strictly beneath `L1` sheets with subtle warm-ivory (`0.65`) or warm-amber (`0.65`, darker than `L1` sheets) fills fading to zero at `70%` radius, zero neon glow, and immediate removal in solid fallback / reduced transparency.
-
-## FerroStage native presenter
-
-The presenter owns this theme. Its integrated titlebar, home, document header, timer, tools, settings, menus and dialogs use the single Rust token layer in `crates/ferrostage-ui/src/theme.rs` and material engine in `crates/ferrostage-ui/src/presenter/material.rs`. PDF previews and private note images retain the document's colors and aspect ratio. The audience window paints only its public snapshot, including its original black and white covers, and never reads this theme.
-
-**Integrated Titlebar.** Home, Settings/Displays and the Ready/Presenting workbench share a 32px-tall transparent integrated titlebar painted directly over the full-bleed warm `field` (`L0`), always matching FerroStage's Light or Dark palette regardless of OS appearance. Trailing 46px caption buttons provide minimize, maximize/restore (preserving native drag, double-click zoom and Windows Snap Layouts) and safe close; macOS reserves a 78px leading inset for native traffic lights (`(12px, 10px)`) without duplicate controls, while Linux follows platform decoration negotiation. Unfocused windows lower title and icon emphasis from `titlebar-ink`/`titlebar-icon` to `titlebar-inactive-ink`/`titlebar-inactive-icon`, and fullscreen presenter mode hides the titlebar and restores it on exit. Titlebar Close danger red (`#C42B1C` / `#A62317`) is confined solely to the Close button's hover and pressed states.
-
-**Appearance.** General settings provide Light, Dark and System plus an independent glass preference. The initial appearance is light with glass enabled. An explicitly stored theme survives upgrade. Applying appearance settings updates the presenter in place through the existing settings transaction. Full warm airy frosted glass is active across all window widths and platforms including Windows 10. Selecting a solid surface keeps the chosen color scheme. When OS reduced transparency (`UISettings::AdvancedEffectsEnabled == false` on Windows, `accessibilityDisplayShouldReduceTransparency` on macOS) or OS high contrast (`AccessibilitySettings::HighContrast` on Windows, `accessibilityDisplayShouldIncreaseContrast` on macOS) is detected (checked on a 2-second throttle), the presenter automatically switches to solid fallback (`sheet_solid` / `overlay_solid` without blobs) while preserving the saved `glass_effect` preference and reporting the active mode honestly under General → Frosted glass; restoring OS conditions automatically resumes airy glass.
-
-**Material.** Maintained GPUI has no per-element backdrop blur. Rather than requesting `WindowBackgroundAppearance::Blurred`, the presenter keeps the window `Opaque` and builds airy frosted glass self-contained inside the window: a 160° gradient `field` with three cached in-memory SVG `<radialGradient>` blobs (`Arc<gpui::Image>` keyed by `is_dark`), `L1` translucent glass sheets (`1px` edge, `1px` inset top highlight, and `ground_shadow` negative-spread bottom drop shadow with content clipped inside an inner element), translucent ink/white `well` and `control` tracks that sink softly inside the sheet, and high-opacity `L2` overlays with deeper `ground_shadow`. Font overrides and interface scaling apply to presenter controls.
-
-**Composition.** Home floats directly over the field without a single `home-card`: a transparent header row (wordmark, Settings/Displays, Open PDF), two separate L1 glass papers (`home-history` and `home-preview`) with a 32px field gap (horizontal on wide viewports, vertical single-column below 1000px scaled width), a compact L1 glass `home-preparation` footer bar, and `notice` panels for status messages. It scrolls on small windows. Ready and Presenting group the optional local HH:MM:SS clock (`well_bg`) and small dial on a 6px-radius inset before the filename. The centered presentation group stacks a short status above 30px tabular digits, aligned left on a shallow glass rectangle (`readout`: `raised` at 0.32 opacity fading to `sheet_solid` at 0.04 over the panel, opaque in solid fallback). Its numeric column reserves a signed three-digit minute reading in the chosen font. Fresh digits use ink, running digits use accent text, and the configured thresholds use warning and error. A ring identifies pause and a square identifies a stopped session. Pause, Resume and Reset sit beside the readout. Under 800px the timer group occupies its own centered row; controls wrap when space runs out. Standard layout keeps Current on the left and Next and Notes on the right. Notes-first keeps Notes on the left at widths of 800 logical pixels and above. Saved splitter ratios, keyboard targets and note scrolling apply in both variants. Changes of appearance or glass mode preserve the current page, timer, annotations, media and window roles.
-
-**Controls.** Primary actions use the orange fill with dark text. Preserve hover, pressed, disabled, selected and focused states, the 2 px focus indicator and the minimum 44 px interactive target. Time digits keep a stable width. PDF and media are never assigned control fonts or tinted by the presenter.
-
-The presenter uses an installed interface-font override first, then installed Figtree, then the platform UI family. It reads the available family names once per session. The General settings font button opens a focused, single-line search field. Typing narrows installed family names, arrows browse the scrollable results, and Enter or a click applies the highlighted or clicked family. The panel shows the current font separately. Escape returns to the button, Tab leaves the search, and Use default restores the system choice. The clock and timer request tabular digits on that same face, so a missing optional font does not trigger a new native font search when the first PDF opens.
-
-## Native Verification & Audit Summary
-
-- **GPUI Capability Probe (`vendor/gpui 0.2.2` / Zed `v1.23.3` + `gpui_macros 0.1.0`)**: Verified 13 available capabilities (`BoxShadow` with `inset` and negative `spread_radius`, `ImageFormat::Svg`, `Image::from_bytes`, `img()`, `linear_gradient`, `WindowBackgroundAppearance::Opaque`, `overflow_hidden`, `aspect_ratio`, `font_features`, `font_weight`, focus tracking, interactive hover/active styling, `Action`) and 3 absent framework primitives (`backdrop_blur`, `radial_gradient`, built-in `high_contrast`/`reduce_transparency` styling hooks — addressed cleanly by `Opaque` + cached SVG `<radialGradient>` blobs + Windows/macOS OS probes).
-- **Windows 120 DPI Native Verification (Interactive Desktop)**: Two capture passes covering Light/Dark × Glass ON/OFF × Wide (`1584×1067`) / Narrow (`834×1017`) across Home, Settings, Workbench (`fixtures/pdf/raster.pdf`), Audience isolation, Integrated Titlebar states, Tab focus rings, Missing-PDF error banner, and `en-US` UI, compared against `runs/airy-shots-01/`:
-  - **Dark elevation calibrated on pixels**: L0 max blob (`#251B14`, `L=0.01228`) stays strictly darker than L1 min glass (`#27211D`, `L=0.01608`); recessed wells (`#1D1915–#201B18`, `L=0.01011–0.01157`) sink cleanly below L1 in both Glass ON and Glass OFF, eliminating card-in-card brightness inversion.
-  - **Solid fallback (`Glass OFF`)**: Drops all blobs, top 1px highlight (`#58524C`), and bottom shadows (`ground_shadow`), leaving clean `sheet_solid` + `1px hairline` surfaces with `#14110E–#1A1511` vs `#2B2521` tonal separation in Dark and `#FBF6F0–#F1E4D6` vs `#FFFDF9` in Light.
-  - **Interactive states & audience isolation**: Verified 2px Tab focus rings (`#8A3B1E` Light, `#F0B296` Dark), Titlebar Close hover danger red `#C42B1C`, inactive titlebar dimming (`#1F1B17` → `#524B44`), smooth window drag (`delta=(140,70)`), pinned `#presenter-error` alert banner above the fold on Home, 100% `en-US` Home & Settings without language-restart notice, and Audience window pixel scan confirming 0 warm-orange leakage pixels (pure `#000000` letterbox + `#FF0000` slide).
-  - **Transparent capture note**: Pass-2's `narrow-light-*` frames were momentarily occluded by the terminal window during capture, while Pass-1's narrow-light frames and Pass-2's structurally identical `narrow-dark-*` frames passed (`narrow-dark-on-home` places `打开此文稿` above the fold with a minor 15px bottom capsule clip at the viewport scroll edge).
-- **Anti-Slop & Literal Audit (`design-atlas`)**:
-  - `slop_check.mjs` exited with code `2` (`no scannable files` on pure Rust UI sources) → recorded honestly as **机械门禁未运行**.
-  - Manual anti-slop review passed across active gates (Gate 4 no nested cards, Gate 29 waived above, Gate 40/41 WCAG 2.2 AA & no white-on-orange, Gate 44b above-the-fold CTA, Gate F4 single primary CTA, DA4 optical alignment & concentric radii).
-  - Non-token color literal audit outside `crates/ferrostage-ui/src/theme.rs` found 0 presenter theme leaks (only allowlisted audience black/white cover, thumbnail letterbox, presentation blank swatch, focus transparent placeholder, and out-of-scope slide media overlay).
-- **Untested Platforms**: Native window rendering on `macOS` and `Linux` was not runtime-tested on this Windows host.
+- **Single Token Layer (`crates/ferrostage-ui/src/theme.rs`)**: Owns all six `style:native-glass (terracotta)` palette groups (`LIGHT`, `DARK`, `OLED`, and pre-composited `alpha == 1.0` `opaque()` fallbacks), 4 px semantic spacing constants (`4 / 8 / 12 / 16 / 24 / 32`), and desktop radius constants (`4 / 6 / 8 / 999`).
+- **Two-Weight Whitelist**: Presenter typography and `DESIGN.md` permit only `NORMAL` (`400`) and `SEMIBOLD` (`600`), enforced by `crates/ferrostage-ui/tests/style_guard.rs`.
+- **OS-Native Material Engine (`crates/ferrostage-ui/src/presenter/material.rs`)**: Implements the 7-tier R1 priority chain (`High Contrast -> OLED Pure Black -> User Solid / Reduce Transparency -> Unsupported Host (< 22621 / None / Linux) -> Cross-Platform Unsupported Backdrop -> Windows Polarity Mismatch Fallback -> Win11 Mica/Mica Alt or macOS Vibrancy`) with zero `unsafe`, transparent root over active glass, solid `window_bg` under opaque/OLED, shadow-free L1 panels, and shadow-free opaque (`alpha == 1.0`, `1px` border) L2 overlays.
+- **Audience Isolation**: The Audience Window consumes `AudienceProjectionSnapshot` only and never reads presenter theme tokens, backdrop settings, speaker notes, Chapter Directory, or Lookahead Preview.
+- **Automated vs. Manual Verification Boundary**: Contract strict validation (`design_catalog.py validate --root . --strict`), `just ci`, `style_guard`, `ferrostage-ui --features test-support`, and Windows native `just check-shell` are verified in automated gates. `slop_check.mjs` does not scan pure Rust GPUI sources (mechanical web-asset gates not run — not a pass); interactive Windows 11 (`build >= 22621`, 125% DPI) Track A/B captures and human anti-slop sign-off remain tracked in `#29`.

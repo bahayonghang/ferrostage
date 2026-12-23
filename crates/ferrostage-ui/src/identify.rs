@@ -31,7 +31,7 @@ impl Render for Identify {
             .child(
                 div()
                     .font(self.typography.numeric_font())
-                    .font_weight(gpui::FontWeight::BOLD)
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_size(px(self.typography.size(72.)))
                     .text_color(rgb(palette.accent_text))
                     .child(self.number.to_string()),

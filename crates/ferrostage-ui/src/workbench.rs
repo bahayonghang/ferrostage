@@ -113,11 +113,36 @@ impl WorkbenchLayout {
     }
 }
 
+/// User-selected view inside the Previews Layout Auxiliary Pane (session-only; never persisted).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AuxiliaryMode {
+    #[default]
+    Directory,
+    Lookahead,
+}
+
+/// Effective content rendered in the Previews Layout Auxiliary Pane.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AuxiliaryView {
+    #[default]
+    None,
+    Directory,
+    Lookahead(PhysicalPage),
+}
+
+/// Returns the navigable content step two positions after `page`, if it exists.
+pub fn lookahead_step(map: &ferrostage_core::SlideMap, page: PhysicalPage) -> Option<PhysicalPage> {
+    let steps = map.steps();
+    let index = steps.binary_search_by_key(&page.0, |p| p.0).ok()?;
+    steps.get(index.checked_add(2)?).copied()
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Surface {
     Audience,
     Current,
     Next,
+    Lookahead,
     Notes(usize),
     /// Private sample for the presenter's crop confirmation dialog.
     CropSample(usize),
@@ -173,8 +198,80 @@ pub struct Workbench {
     pub render_ms: f64,
     /// Next-pane share for this open document only; never persisted as settings.
     pub previews_ratio: Option<f64>,
+    /// Selected Auxiliary Pane mode for this open document only; never persisted.
+    pub auxiliary_mode: AuxiliaryMode,
+    /// Set by `Shell` while crop confirmation temporarily suppresses Previews Layout.
+    pub previews_suppressed: bool,
 }
 impl Workbench {
+    /// Whether the active document is eligible for `Previews Layout` scheduling.
+    pub fn is_previews_layout(&self) -> bool {
+        !self.previews_suppressed
+            && self.document.as_ref().is_some_and(|session| {
+                ferrostage_document::notes_crop(session.document.layout).is_none()
+                    && session
+                        .document
+                        .notes_mapping
+                        .iter()
+                        .all(|mapping| mapping.notes_pages.is_empty())
+            })
+    }
+
+    /// Resolves what the Auxiliary Pane should display while `Previews Layout` is active.
+    pub fn auxiliary_view_for_previews(&self, current_page: PhysicalPage) -> AuxiliaryView {
+        let Some(session) = &self.document else {
+            return AuxiliaryView::None;
+        };
+        let has_directory = !session.document.outline.is_empty();
+        let lookahead = lookahead_step(&session.document.slide_map, current_page);
+        match (has_directory, lookahead, self.auxiliary_mode) {
+            (true, Some(page), AuxiliaryMode::Lookahead) => AuxiliaryView::Lookahead(page),
+            (true, _, _) => AuxiliaryView::Directory,
+            (false, Some(page), _) => AuxiliaryView::Lookahead(page),
+            (false, None, _) => AuxiliaryView::None,
+        }
+    }
+
+    /// Resolves the effective Auxiliary Pane content for the current workbench layout.
+    pub fn auxiliary_view(&self, current_page: PhysicalPage) -> AuxiliaryView {
+        if self.is_previews_layout() {
+            self.auxiliary_view_for_previews(current_page)
+        } else {
+            AuxiliaryView::None
+        }
+    }
+
+    /// Returns the `+2` page that should be rendered onto `Surface::Lookahead`, if any.
+    pub fn lookahead_page(&self, current_page: PhysicalPage) -> Option<PhysicalPage> {
+        match self.auxiliary_view(current_page) {
+            AuxiliaryView::Lookahead(page) => Some(page),
+            AuxiliaryView::None | AuxiliaryView::Directory => None,
+        }
+    }
+
+    /// Natural aspect ratio (`width / height`) of `page` with `crop`, derived from PDF geometry.
+    pub fn page_aspect(&self, page: PhysicalPage, crop: NormalizedRect) -> Option<f32> {
+        let session = self.document.as_ref()?;
+        let meta = session.metadata.pages.get(page.0)?;
+        let width = meta.width_points * crop.w;
+        let height = meta.height_points * crop.h;
+        (width.is_finite() && height.is_finite() && width > 0. && height > 0.)
+            .then_some((width / height).clamp(0.35, 4.0))
+    }
+
+    /// Strictly retires `Surface::Lookahead` frames, targets, and pending requests
+    /// without touching `Current`, `Next`, or `Prefetch` surfaces.
+    pub fn retire_lookahead(&mut self) {
+        self.frames
+            .retain(|(surface, _)| *surface != Surface::Lookahead);
+        self.surface_targets
+            .retain(|surface, _| *surface != Surface::Lookahead);
+        self.pending
+            .retain(|_, (surface, _)| *surface != Surface::Lookahead);
+        // Keep `requested` intact until `schedule` compares it so advancing the
+        // epoch still cancels any Lookahead work queued in the raster worker.
+    }
+
     #[cfg(feature = "gpui")]
     pub(crate) fn failed_surfaces(&self) -> Vec<Surface> {
         self.requested
@@ -444,6 +541,21 @@ impl Workbench {
                 ),
             ));
         }
+        if let Some(lookahead) = self.lookahead_page(page) {
+            wanted.push((
+                Surface::Lookahead,
+                make(
+                    lookahead,
+                    crop,
+                    self.surface_targets
+                        .get(&Surface::Lookahead)
+                        .copied()
+                        .or_else(|| self.surface_targets.get(&Surface::Next).copied())
+                        .unwrap_or(target),
+                    RenderPriority::Presenter,
+                ),
+            ));
+        }
         let notes_target = PixelSize {
             width: ((target.width as f64 * settings.notes_font_scale).round() as u32)
                 .clamp(1, 8192),
@@ -522,6 +634,20 @@ impl Workbench {
                 .enumerate()
                 .map(|(slot, req)| (Surface::CropSample(slot), req)),
         );
+        // Promote an exact-pixel Lookahead frame into Next when advancing onto
+        // the step that Lookahead already rendered, before retirement drops it.
+        if let Some((_, next_req)) = wanted.iter().find(|(s, _)| *s == Surface::Next)
+            && !self
+                .frame(Surface::Next)
+                .is_some_and(|frame| same_pixels(frame.request, *next_req))
+            && let Some(promoted) = self
+                .frame(Surface::Lookahead)
+                .filter(|frame| same_pixels(frame.request, *next_req))
+                .cloned()
+        {
+            self.frames.retain(|(s, _)| *s != Surface::Next);
+            self.frames.push((Surface::Next, promoted));
+        }
         if self.requested != wanted {
             self.epoch += 1;
             // FIFO worker command ordering cancels stale queued work before
@@ -531,6 +657,11 @@ impl Workbench {
                 .map_err(|e| e.to_string())?;
             self.pending.clear();
             self.requested = wanted.clone();
+        }
+        if !wanted.iter().any(|(s, _)| *s == Surface::Lookahead) {
+            self.surface_targets.remove(&Surface::Lookahead);
+            self.pending
+                .retain(|_, (surface, _)| *surface != Surface::Lookahead);
         }
         self.frames.retain(|(surface, frame)| {
             wanted

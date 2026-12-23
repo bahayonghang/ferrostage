@@ -20,7 +20,13 @@ pub(crate) fn merge_document(
 ) -> Result<toml::Table, SaveError> {
     let mut doc = raw.clone();
     for key in consumed_legacy_keys {
-        doc.remove(key);
+        if let Some((section, leaf)) = key.split_once('.') {
+            if let Some(Value::Table(table)) = doc.get_mut(section) {
+                table.remove(leaf);
+            }
+        } else {
+            doc.remove(key);
+        }
     }
     doc.insert("schema_version".to_owned(), Value::Integer(SCHEMA_VERSION));
     merge_general(&mut doc, &settings.general)?;
@@ -50,7 +56,7 @@ fn merge_general(doc: &mut toml::Table, general: &GeneralSettings) -> Result<(),
     with_section(doc, "general", |table| {
         table.insert("language".to_owned(), language);
         table.insert("theme".to_owned(), theme);
-        table.insert("glass_effect".into(), bool_value(general.glass_effect));
+        table.insert("backdrop".into(), string_value(general.backdrop.as_str()));
         table.insert(
             "ui_font_family".into(),
             string_value(&general.ui_font_family),

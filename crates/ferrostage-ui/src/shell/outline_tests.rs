@@ -454,3 +454,64 @@ fn outline_reveals_current_wrapped_title_and_restores_original_invoker(cx: &mut 
         invoker
     );
 }
+
+#[gpui::test]
+fn mixed_notes_document_stays_out_of_previews_and_rejects_notes_outline_jump(
+    cx: &mut TestAppContext,
+) {
+    use crate::workbench::{Surface, WorkbenchLayout};
+    let (shell, handle) = outline_fixture(cx);
+    // `outline_fixture` has notes on physical page 1 (notes:1) and no notes on pages 2..3.
+    // Even when viewing a slide without notes (pages 2 or 3), a mixed-notes document MUST
+    // remain in a notes layout and never enter `Previews` or schedule `Surface::Lookahead`.
+    for page in [PhysicalPage(0), PhysicalPage(2), PhysicalPage(3)] {
+        shell.update(cx, |shell, cx| {
+            shell.apply(Command::JumpTo(page), cx);
+        });
+        redraw(handle, cx);
+        shell.read_with(cx, |shell, _| {
+            assert_eq!(shell.workbench_layout(), WorkbenchLayout::Standard);
+            assert!(shell.workbench.lookahead_page(page).is_none());
+            assert!(
+                !shell
+                    .workbench
+                    .requested_surfaces()
+                    .contains(&Surface::Lookahead)
+            );
+            // Shared guarded target resolution strictly rejects Notes (2), External (3),
+            // and Unavailable (4) entries while accepting content entries (0, 1, 5).
+            assert_eq!(shell.resolve_outline_target(2), None);
+            assert_eq!(shell.resolve_outline_target(3), None);
+            assert_eq!(shell.resolve_outline_target(4), None);
+            assert_eq!(shell.resolve_outline_target(1), Some(PhysicalPage(2)));
+        });
+        let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+        assert!(visual.debug_bounds("notes-panel").is_some());
+        assert!(visual.debug_bounds("aux-pane").is_none());
+    }
+
+    // Dispatching AuxiliaryOutlineJump on a mixed-notes document (including notes target 2
+    // and valid content target 0) must be inert while outside Previews Layout.
+    let (before_state, before_snapshot, generation) = shell.read_with(cx, |shell, _| {
+        (
+            shell.state.clone(),
+            shell.state.audience_snapshot(),
+            shell.state.generation(),
+        )
+    });
+    for entry_id in [0, 2, 3, 4] {
+        shell.update(cx, |shell, cx| {
+            shell.dispatch(
+                Intent::AuxiliaryOutlineJump {
+                    generation,
+                    entry_id,
+                },
+                cx,
+            );
+        });
+        shell.read_with(cx, |shell, _| {
+            assert_eq!(shell.state, before_state);
+            assert_eq!(shell.state.audience_snapshot(), before_snapshot);
+        });
+    }
+}

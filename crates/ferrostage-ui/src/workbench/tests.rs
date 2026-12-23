@@ -693,3 +693,345 @@ fn note_raster_failures_follow_current_request_identity() {
     workbench.requested[0].1.page = PhysicalPage(3);
     assert!(workbench.failed_surfaces().is_empty());
 }
+
+fn plain_session(
+    page_count: usize,
+    width: f32,
+    height: f32,
+    outline: ferrostage_pdf::PdfOutline,
+) -> DocumentSession {
+    let metadata = DocumentMetadata {
+        pages: (0..page_count)
+            .map(|index| ferrostage_pdf::PageMetadata {
+                page: PhysicalPage(index),
+                width_points: width,
+                height_points: height,
+                rotation_degrees: 0,
+                label: None,
+            })
+            .collect(),
+    };
+    let structure = DocumentStructure {
+        outline,
+        pages: metadata
+            .pages
+            .iter()
+            .map(|page| ferrostage_pdf::structure::PageStructure {
+                presentation: Default::default(),
+                page: page.page,
+                geometry: ferrostage_pdf::structure::PageGeometry {
+                    bounds: [0., 0., width, height],
+                    rotation_degrees: 0,
+                },
+                media: vec![],
+            })
+            .collect(),
+        diagnostics: vec![],
+    };
+    DocumentSession::build(metadata, structure).unwrap()
+}
+
+struct PageTaggedRaster {
+    metadata: DocumentMetadata,
+    gate: Option<std::sync::Arc<std::sync::Barrier>>,
+    gate_page: Option<PhysicalPage>,
+}
+
+impl ferrostage_pdf::raster::RasterBackend for PageTaggedRaster {
+    fn probe(&mut self, _: Vec<u8>) -> Result<DocumentMetadata, ferrostage_pdf::PdfError> {
+        Ok(self.metadata.clone())
+    }
+    fn load(
+        &mut self,
+        _: DocumentGeneration,
+        bytes: Vec<u8>,
+    ) -> Result<DocumentMetadata, ferrostage_pdf::PdfError> {
+        self.probe(bytes)
+    }
+    fn render(
+        &mut self,
+        _: DocumentGeneration,
+        page: PhysicalPage,
+        _: NormalizedRect,
+        size: PixelSize,
+    ) -> Result<BgraFrame, ferrostage_pdf::PdfError> {
+        if self.gate_page == Some(page)
+            && let Some(barrier) = self.gate.take()
+        {
+            barrier.wait();
+        }
+        let tag = (page.0 as u8).saturating_add(1);
+        BgraFrame::new(
+            size.width,
+            size.height,
+            size.width as usize * 4,
+            vec![tag; size.width as usize * size.height as usize * 4],
+        )
+        .map_err(|_| ferrostage_pdf::PdfError::InvalidBitmap)
+    }
+    fn remove(&mut self, _: DocumentGeneration) {}
+}
+
+#[test]
+fn lookahead_schedules_promotes_to_next_and_retires_cleanly_without_harming_prefetch() {
+    use std::time::Duration;
+    let session = plain_session(5, 640., 360., Default::default());
+    let metadata = session.metadata.clone();
+    let worker = RenderHandle::with_backend(
+        move || {
+            Box::new(PageTaggedRaster {
+                metadata: metadata.clone(),
+                gate: None,
+                gate_page: None,
+            })
+        },
+        ferrostage_render::CacheBudgets::default(),
+    )
+    .unwrap();
+    worker
+        .load_active(DocumentGeneration(1), vec![1])
+        .unwrap()
+        .recv()
+        .unwrap()
+        .unwrap();
+    let mut state = PresentationState::idle();
+    state
+        .apply_at(
+            C::LoadMappedDocument(session.document.descriptor(DocumentGeneration(1)).unwrap()),
+            Instant::now(),
+        )
+        .unwrap();
+    let mut workbench = Workbench {
+        document: Some(session),
+        presenter_target: Some(PixelSize {
+            width: 320,
+            height: 180,
+        }),
+        ..Default::default()
+    };
+    let aux_px = PixelSize {
+        width: 160,
+        height: 90,
+    };
+    workbench.surface_targets.insert(Surface::Next, aux_px);
+    workbench.surface_targets.insert(Surface::Lookahead, aux_px);
+    let settings = ferrostage_settings::PresenterSettings::default();
+    let settle = |wb: &mut Workbench| {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !wb.pending.is_empty() {
+            assert!(wb.poll(&worker).is_empty());
+            assert!(Instant::now() < deadline, "worker did not settle");
+            std::thread::yield_now();
+        }
+    };
+
+    // Page 0: Next = 1, Lookahead = 2 (Presenter priority, distinct surface, sized to aux_px).
+    workbench.schedule(&worker, &state, &settings).unwrap();
+    settle(&mut workbench);
+    let lookahead = workbench
+        .frame(Surface::Lookahead)
+        .expect("lookahead ready");
+    assert_eq!(lookahead.request.page, PhysicalPage(2));
+    assert_eq!(lookahead.request.priority, RenderPriority::Presenter);
+    assert_eq!(lookahead.request.target_px, aux_px);
+    assert_eq!(
+        workbench.frame(Surface::Next).unwrap().request.page,
+        PhysicalPage(1)
+    );
+    assert!(workbench.frame(Surface::Prefetch(2)).is_some());
+
+    // Advance to page 2 -> page 3 (penultimate: Next = 4, Lookahead = None).
+    // First jump to page 2 where Lookahead renders page 4, then step to page 3:
+    // Lookahead's page-4 frame promotes to Next while Lookahead itself strictly retires.
+    state
+        .apply_at(C::JumpTo(PhysicalPage(2)), Instant::now())
+        .unwrap();
+    workbench.schedule(&worker, &state, &settings).unwrap();
+    settle(&mut workbench);
+    assert_eq!(
+        workbench.frame(Surface::Lookahead).unwrap().request.page,
+        PhysicalPage(4)
+    );
+    let bytes_with_lookahead = workbench.bytes();
+
+    state.apply_at(C::NextStep, Instant::now()).unwrap();
+    assert_eq!(state.current_page(), PhysicalPage(3));
+    workbench.schedule(&worker, &state, &settings).unwrap();
+    // Next immediately inherits page 4 from Lookahead before polling!
+    assert_eq!(
+        workbench.frame(Surface::Next).unwrap().request.page,
+        PhysicalPage(4)
+    );
+    assert!(workbench.frame(Surface::Lookahead).is_none());
+    assert!(!workbench.requested_surfaces().contains(&Surface::Lookahead));
+    assert!(!workbench.surface_targets.contains_key(&Surface::Lookahead));
+    // Existing Prefetch frames stay intact across Lookahead retirement.
+    for page in [1, 2, 3, 4] {
+        assert!(
+            workbench.frame(Surface::Prefetch(page)).is_some(),
+            "Prefetch({page}) must remain intact"
+        );
+    }
+    settle(&mut workbench);
+    assert!(workbench.frame(Surface::Lookahead).is_none());
+    assert!(workbench.bytes() < bytes_with_lookahead);
+
+    // Final page (4): neither Next nor Lookahead is scheduled.
+    state.apply_at(C::NextStep, Instant::now()).unwrap();
+    workbench.schedule(&worker, &state, &settings).unwrap();
+    assert!(!workbench.requested_surfaces().contains(&Surface::Next));
+    assert!(!workbench.requested_surfaces().contains(&Surface::Lookahead));
+}
+
+#[test]
+fn lookahead_retires_on_mode_switch_and_discards_stale_replies_without_harming_prefetch() {
+    use std::time::Duration;
+    let outline = ferrostage_pdf::PdfOutline {
+        entries: vec![ferrostage_pdf::PdfOutlineEntry {
+            id: 0,
+            parent: None,
+            depth: 1,
+            title: Some("Chapter 1".into()),
+            page: Some(PhysicalPage(0)),
+            issue: None,
+        }],
+        partial: false,
+    };
+    let session = plain_session(5, 640., 360., outline);
+    let metadata = session.metadata.clone();
+    let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+    let worker_barrier = barrier.clone();
+    let worker = RenderHandle::with_backend(
+        move || {
+            Box::new(PageTaggedRaster {
+                metadata: metadata.clone(),
+                gate: Some(worker_barrier.clone()),
+                gate_page: Some(PhysicalPage(2)),
+            })
+        },
+        ferrostage_render::CacheBudgets::default(),
+    )
+    .unwrap();
+    worker
+        .load_active(DocumentGeneration(1), vec![1])
+        .unwrap()
+        .recv()
+        .unwrap()
+        .unwrap();
+    let mut state = PresentationState::idle();
+    state
+        .apply_at(
+            C::LoadMappedDocument(session.document.descriptor(DocumentGeneration(1)).unwrap()),
+            Instant::now(),
+        )
+        .unwrap();
+    let mut workbench = Workbench {
+        document: Some(session),
+        presenter_target: Some(PixelSize {
+            width: 320,
+            height: 180,
+        }),
+        ..Default::default()
+    };
+    let settings = ferrostage_settings::PresenterSettings::default();
+
+    // Default Directory mode with outline does NOT schedule Lookahead.
+    assert_eq!(workbench.auxiliary_mode, AuxiliaryMode::Directory);
+    workbench.schedule(&worker, &state, &settings).unwrap();
+    assert!(!workbench.requested_surfaces().contains(&Surface::Lookahead));
+
+    // Switch to Lookahead: submits page 2 on Surface::Lookahead; gate holds page 2
+    // so an in-flight Lookahead job is active while we switch back to Directory.
+    workbench.auxiliary_mode = AuxiliaryMode::Lookahead;
+    workbench.surface_targets.insert(
+        Surface::Lookahead,
+        PixelSize {
+            width: 140,
+            height: 80,
+        },
+    );
+    workbench.schedule(&worker, &state, &settings).unwrap();
+    assert!(workbench.requested_surfaces().contains(&Surface::Lookahead));
+
+    // Switch back to Directory and retire Lookahead while page 2 is still in flight.
+    workbench.auxiliary_mode = AuxiliaryMode::Directory;
+    workbench.retire_lookahead();
+    workbench.schedule(&worker, &state, &settings).unwrap();
+    assert!(!workbench.requested_surfaces().contains(&Surface::Lookahead));
+    assert!(!workbench.surface_targets.contains_key(&Surface::Lookahead));
+
+    // Release the blocked render and poll all worker replies: stale Lookahead must be discarded.
+    barrier.wait();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !workbench.pending.is_empty() {
+        assert!(workbench.poll(&worker).is_empty());
+        assert!(Instant::now() < deadline, "worker did not settle");
+        std::thread::yield_now();
+    }
+    // Drain any trailing cancelled/stale events.
+    std::thread::sleep(Duration::from_millis(20));
+    assert!(workbench.poll(&worker).is_empty());
+    assert!(workbench.frame(Surface::Lookahead).is_none());
+    assert!(workbench.frame(Surface::Current).is_some());
+    assert!(workbench.frame(Surface::Next).is_some());
+    assert!(workbench.frame(Surface::Prefetch(0)).is_some());
+    assert!(workbench.frame(Surface::Prefetch(1)).is_some());
+
+    // Suppressing Previews (e.g. crop gate) also disables Lookahead cleanly.
+    workbench.auxiliary_mode = AuxiliaryMode::Lookahead;
+    workbench.previews_suppressed = true;
+    workbench.schedule(&worker, &state, &settings).unwrap();
+    assert!(!workbench.requested_surfaces().contains(&Surface::Lookahead));
+}
+
+#[test]
+fn lookahead_uses_actual_content_steps_on_overlay_decks() {
+    let mut metadata = DocumentMetadata {
+        pages: (0..4)
+            .map(|index| ferrostage_pdf::PageMetadata {
+                page: PhysicalPage(index),
+                width_points: 640.,
+                height_points: 360.,
+                rotation_degrees: 0,
+                label: Some(["1", "1", "1", "2"][index].into()),
+            })
+            .collect(),
+    };
+    let structure = DocumentStructure {
+        outline: Default::default(),
+        pages: metadata
+            .pages
+            .iter()
+            .map(|page| ferrostage_pdf::structure::PageStructure {
+                presentation: Default::default(),
+                page: page.page,
+                geometry: ferrostage_pdf::structure::PageGeometry {
+                    bounds: [0., 0., 640., 360.],
+                    rotation_degrees: 0,
+                },
+                media: vec![],
+            })
+            .collect(),
+        diagnostics: vec![],
+    };
+    let session = DocumentSession::build(metadata.clone(), structure).unwrap();
+    // Ensure metadata clone warning-free use
+    assert_eq!(metadata.pages.len(), 4);
+    assert_eq!(
+        lookahead_step(&session.document.slide_map, PhysicalPage(0)),
+        Some(PhysicalPage(2))
+    );
+    assert_eq!(
+        lookahead_step(&session.document.slide_map, PhysicalPage(1)),
+        Some(PhysicalPage(3))
+    );
+    assert_eq!(
+        lookahead_step(&session.document.slide_map, PhysicalPage(2)),
+        None
+    );
+    assert_eq!(
+        lookahead_step(&session.document.slide_map, PhysicalPage(3)),
+        None
+    );
+    metadata.pages.clear();
+}

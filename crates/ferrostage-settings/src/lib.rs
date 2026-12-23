@@ -14,11 +14,13 @@ mod store;
 
 pub use error::{SaveError, SettingsError};
 pub use ferrostage_core::MonitorRole;
-pub use parse::{LoadOutcome, SettingsWarning, WritePolicy, from_toml};
+pub use parse::{
+    LoadOutcome, SettingsWarning, WritePolicy, from_toml, from_toml_with_default_backdrop,
+};
 pub use schema::{
-    BindingIssue, CacheSettings, DisplaySettings, GeneralSettings, HotReloadSettings, Keybindings,
-    MediaSettings, MonitorBinding, PointerSettings, PresenterSettings, SCHEMA_VERSION, Settings,
-    SingleMonitorMode, StartMode, Theme, TimerMode, TimerSettings, UI_FONT_SIZE_RANGE,
+    Backdrop, BindingIssue, CacheSettings, DisplaySettings, GeneralSettings, HotReloadSettings,
+    Keybindings, MediaSettings, MonitorBinding, PointerSettings, PresenterSettings, SCHEMA_VERSION,
+    Settings, SingleMonitorMode, StartMode, Theme, TimerMode, TimerSettings, UI_FONT_SIZE_RANGE,
 };
 pub use store::{SettingsSession, SettingsStore};
 

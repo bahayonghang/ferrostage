@@ -71,6 +71,11 @@ pub(crate) enum Intent {
         id: u64,
         entry_id: usize,
     },
+    AuxiliaryMode(crate::workbench::AuxiliaryMode),
+    AuxiliaryOutlineJump {
+        generation: ferrostage_core::DocumentGeneration,
+        entry_id: usize,
+    },
     BrowserEdit {
         id: u64,
         edit: crate::page_browser::NumberEdit,

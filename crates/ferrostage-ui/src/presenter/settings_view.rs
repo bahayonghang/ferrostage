@@ -43,6 +43,10 @@ impl Presenter {
         let mark_id = format!("{id}-selected");
         let hover_bg = self.material.control_hover_bg(p);
         let pressed_bg = self.material.control_pressed_bg(p);
+        let selected_bg = p
+            .selection
+            .resolve(p.sheet_solid, self.material.is_glass())
+            .color();
         self.activation_target(
             id,
             label.clone(),
@@ -51,7 +55,7 @@ impl Presenter {
             p,
         )
         .group("settings-category-row")
-        .rounded(px(theme::WELL_RADIUS))
+        .rounded(px(theme::CONTROL_RADIUS + theme::FOCUS_GAP))
         .aria_toggled(if selected {
             gpui::Toggled::True
         } else {
@@ -62,26 +66,26 @@ impl Presenter {
                 .id(face_id)
                 .relative()
                 .min_h(px(theme::CONTROL))
-                .px(px(theme::SPACING))
-                .rounded(px(theme::WELL_RADIUS))
+                .px(px(theme::SPACE_LG))
+                .rounded(px(theme::CONTROL_RADIUS))
                 .flex()
                 .items_center()
                 .justify_center()
                 .text_size(px(self.ui_text_size(14.)))
                 .text_color(rgb(if selected { p.ink } else { p.body }))
-                .when(selected, |face| face.bg(rgb(p.accent_wash)))
+                .when(selected, |face| face.bg(selected_bg))
                 .group_hover("settings-category-row", move |face| face.bg(hover_bg))
                 .group_active("settings-category-row", move |face| face.bg(pressed_bg))
                 .when(selected, |face| {
                     face.child(
                         div()
                             .absolute()
-                            .left(px(6.))
+                            .left(px(theme::SPACE_XS))
                             .w(px(3.))
-                            .h(px(18.))
-                            .rounded_full()
+                            .h(px(20.))
+                            .rounded(px(theme::PILL_RADIUS))
                             .debug_selector(move || mark_id.clone())
-                            .bg(rgb(p.focus)),
+                            .bg(rgb(p.accent)),
                     )
                 })
                 .child(div().debug_selector(move || text_id.clone()).child(label)),
@@ -98,7 +102,7 @@ impl Presenter {
         let category = data.panel.category;
         let narrow = viewport_width < 760.;
         let rail_width = 176.;
-        let gap = theme::SPACING;
+        let gap = theme::SPACE_LG;
         let layout = SettingsLayout {
             viewport_width,
             inset,
@@ -110,7 +114,11 @@ impl Presenter {
             } else {
                 theme::SETTINGS_WIDTH
             },
-            content_pad_x: 20.,
+            content_pad_x: if narrow {
+                theme::SPACE_LG
+            } else {
+                theme::SPACE_XL
+            },
             enabled: data.writable && !self.data.busy,
         };
         let header = self.settings_header(p);
@@ -125,7 +133,7 @@ impl Presenter {
             .self_center()
             .flex()
             .flex_col()
-            .gap(px(12.))
+            .gap(px(theme::SPACE_MD))
             .child(header)
             .child(
                 div()
@@ -133,7 +141,7 @@ impl Presenter {
                     .min_h_0()
                     .flex()
                     .when(!layout.narrow, |v| v.gap(px(gap)))
-                    .when(layout.narrow, |v| v.flex_col().gap(px(12.)))
+                    .when(layout.narrow, |v| v.flex_col().gap(px(theme::SPACE_MD)))
                     .child(nav_paper)
                     .child(body_paper),
             )
@@ -175,9 +183,9 @@ impl Presenter {
             .rounded(px(theme::PANEL_RADIUS))
             .overflow_hidden()
             .flex()
-            .gap(px(4.))
-            .when(layout.narrow, |v| v.flex_wrap().p(px(6.)))
-            .when(!layout.narrow, |v| v.flex_col().p(px(6.)));
+            .gap(px(theme::SPACE_XS))
+            .when(layout.narrow, |v| v.flex_wrap().p(px(theme::SPACE_SM)))
+            .when(!layout.narrow, |v| v.flex_col().p(px(theme::SPACE_SM)));
         for entry in Category::ALL {
             rail_rows = rail_rows.child(self.category_row(entry, category == entry, p));
         }
@@ -242,14 +250,16 @@ impl Presenter {
             .w_full()
             .overflow_y_scroll()
             .px(px(layout.content_pad_x))
-            .pt(px(12.))
-            .pb(px(24.))
+            .pt(px(theme::SPACE_MD))
+            .pb(px(theme::SPACE_XL))
             .flex()
             .flex_col()
             .gap(px(0.))
             .child(
                 div()
-                    .pb(px(4.))
+                    .pb(px(theme::SPACE_XS))
+                    .border_b_1()
+                    .border_color(self.material.hairline_color(p))
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_size(px(self.data.typography.size(20.)))
                     .text_color(rgb(p.ink))
@@ -295,6 +305,9 @@ impl Presenter {
                     content = content.child(self.settings_section(l.text(section), p));
                 }
             }
+            if field.id == "general.backdrop" && !self.material.supports_backdrop_picker() {
+                continue;
+            }
             content = content.child(self.setting_row(*field, enabled, p));
             if field.id == "general.ui_font_family" && data.panel.font_picker.is_some() {
                 content = content.child(self.font_picker(enabled, p));
@@ -302,15 +315,20 @@ impl Presenter {
             if field.id == "general.ui_font_size" {
                 content = content.child(
                     div()
-                        .px(px(12.))
-                        .py(px(12.))
-                        .mb(px(8.))
+                        .id("settings-font-preview-well")
+                        .debug_selector(|| "settings-font-preview-well".into())
+                        .mt(px(theme::SPACE_SM))
+                        .mb(px(theme::SPACE_SM))
+                        .px(px(theme::SPACE_MD))
+                        .py(px(theme::SPACE_MD))
                         .bg(self.material.well_bg(p))
-                        .rounded(px(theme::WELL_RADIUS))
+                        .border_1()
+                        .border_color(self.material.hairline_color(p))
+                        .rounded(px(theme::CONTROL_RADIUS))
                         .child(l.text("settings-font-preview"))
                         .child(
                             div()
-                                .mt(px(4.))
+                                .mt(px(theme::SPACE_XS))
                                 .text_size(px(self.ui_text_size(12.)))
                                 .text_color(rgb(p.muted))
                                 .child(l.text("settings-font-scope")),
@@ -368,13 +386,16 @@ impl Presenter {
         content.child(
             div()
                 .id("pointer-live-preview")
+                .mt(px(theme::SPACE_MD))
                 .h(px(64.))
-                .p(px(12.))
-                .rounded(px(theme::WELL_RADIUS))
+                .p(px(theme::SPACE_MD))
+                .rounded(px(theme::CONTROL_RADIUS))
+                .border_1()
+                .border_color(self.material.hairline_color(p))
                 .bg(self.material.well_bg(p))
                 .flex()
                 .items_center()
-                .gap(px(20.))
+                .gap(px(theme::SPACE_XL))
                 .child(
                     div()
                         .size(px((pointer.laser_radius_norm as f32 * 360.).max(2.)))
@@ -410,8 +431,8 @@ impl Presenter {
                 .flex_wrap()
                 .justify_between()
                 .items_center()
-                .gap(px(4.))
-                .p(px(12.))
+                .gap(px(theme::SPACE_SM))
+                .py(px(theme::SPACE_MD))
                 .border_b_1()
                 .border_color(self.material.hairline_color(p));
             row = row.child(
@@ -419,7 +440,7 @@ impl Presenter {
                     .text_color(rgb(p.ink))
                     .child(l.text(&format!("settings-action-{action}"))),
             );
-            let mut controls = div().flex().flex_wrap().gap(px(4.));
+            let mut controls = div().flex().flex_wrap().gap(px(theme::SPACE_XS));
             for (index, key) in keys.iter().enumerate() {
                 let valid = crate::policy::canonical_key(key)
                     .is_some_and(|key| accepted.iter().any(|(k, a)| k == &key && *a == action));
@@ -461,21 +482,28 @@ impl Presenter {
             );
             content = content.child(row.child(controls));
         }
-        content
-            .child(
-                div()
-                    .text_size(px(self.data.typography.size(14.)))
-                    .text_color(rgb(p.muted))
-                    .child(l.text("settings-key-help")),
-            )
-            .child(self.button(
-                "settings-reset-keys".into(),
-                l.text("settings-reset-keys").into(),
-                enabled,
-                false,
-                Intent::ResetBindings,
-                p,
-            ))
+        content.child(
+            div()
+                .mt(px(theme::SPACE_MD))
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap(px(theme::SPACE_SM))
+                .child(
+                    div()
+                        .text_size(px(self.data.typography.size(14.)))
+                        .text_color(rgb(p.muted))
+                        .child(l.text("settings-key-help")),
+                )
+                .child(self.button(
+                    "settings-reset-keys".into(),
+                    l.text("settings-reset-keys").into(),
+                    enabled,
+                    false,
+                    Intent::ResetBindings,
+                    p,
+                )),
+        )
     }
 
     #[inline(never)]
@@ -487,49 +515,65 @@ impl Presenter {
     ) -> gpui::Stateful<gpui::Div> {
         let data = &self.data.preferences;
         let l = self.locale;
-        content
-            .child(
-                div()
-                    .text_size(px(self.data.typography.size(14.)))
-                    .text_color(rgb(p.muted))
-                    .child(l.text("settings-cache-help")),
-            )
-            .child(
-                div()
-                    .p(px(12.))
-                    .rounded(px(theme::WELL_RADIUS))
-                    .bg(self.material.well_bg(p))
-                    .child(l.text("settings-hot-reload-help")),
-            )
-            .child(
-                div()
-                    .text_size(px(self.data.typography.size(14.)))
-                    .whitespace_normal()
-                    .child(data.path.clone()),
-            )
-            .child(self.button(
-                "settings-open-directory".into(),
-                l.text("settings-open-directory").into(),
-                enabled,
-                false,
-                Intent::OpenConfigDirectory,
-                p,
-            ))
-            .child(
-                self.button(
-                    "settings-reset-all".into(),
-                    l.text(if data.panel.confirm_reset {
-                        "settings-confirm-reset"
-                    } else {
-                        "settings-reset-all"
-                    })
-                    .into(),
-                    enabled,
-                    data.panel.confirm_reset,
-                    Intent::ResetPreferences(data.panel.confirm_reset),
-                    p,
+        content.child(
+            div()
+                .mt(px(theme::SPACE_MD))
+                .flex()
+                .flex_col()
+                .gap(px(theme::SPACE_MD))
+                .child(
+                    div()
+                        .text_size(px(self.data.typography.size(14.)))
+                        .text_color(rgb(p.muted))
+                        .child(l.text("settings-cache-help")),
+                )
+                .child(
+                    div()
+                        .p(px(theme::SPACE_MD))
+                        .rounded(px(theme::CONTROL_RADIUS))
+                        .border_1()
+                        .border_color(self.material.hairline_color(p))
+                        .bg(self.material.well_bg(p))
+                        .child(l.text("settings-hot-reload-help")),
+                )
+                .child(
+                    div()
+                        .text_size(px(self.data.typography.size(14.)))
+                        .whitespace_normal()
+                        .text_color(rgb(p.muted))
+                        .child(data.path.clone()),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap(px(theme::SPACE_SM))
+                        .child(self.button(
+                            "settings-open-directory".into(),
+                            l.text("settings-open-directory").into(),
+                            enabled,
+                            false,
+                            Intent::OpenConfigDirectory,
+                            p,
+                        ))
+                        .child(
+                            self.button(
+                                "settings-reset-all".into(),
+                                l.text(if data.panel.confirm_reset {
+                                    "settings-confirm-reset"
+                                } else {
+                                    "settings-reset-all"
+                                })
+                                .into(),
+                                enabled,
+                                data.panel.confirm_reset,
+                                Intent::ResetPreferences(data.panel.confirm_reset),
+                                p,
+                            ),
+                        ),
                 ),
-            )
+        )
     }
 
     #[inline(never)]
@@ -540,14 +584,14 @@ impl Presenter {
     ) -> gpui::Stateful<gpui::Div> {
         let data = &self.data.preferences;
         let l = self.locale;
-        content = content.child(self.button(
+        content = content.child(div().pt(px(theme::SPACE_MD)).child(self.button(
             "about-changelog".into(),
             l.text("about-changelog").into(),
             true,
             data.panel.changelog_open,
             Intent::ToggleChangelog,
             p,
-        ));
+        )));
         if data.panel.changelog_open {
             for (version, key) in crate::about::CHANGELOG {
                 let selector = format!("changelog-{version}");
@@ -557,13 +601,14 @@ impl Presenter {
                         .debug_selector(move || selector.clone())
                         .flex()
                         .flex_col()
-                        .gap(px(4.))
-                        .py(px(12.))
+                        .gap(px(theme::SPACE_XS))
+                        .py(px(theme::SPACE_MD))
                         .border_b_1()
                         .border_color(self.material.hairline_color(p))
                         .child(
                             div()
                                 .text_size(px(self.ui_text_size(16.)))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
                                 .text_color(rgb(p.ink))
                                 .child(*version),
                         )
@@ -590,14 +635,14 @@ impl Presenter {
             Some(time) => div()
                 .flex()
                 .items_center()
-                .gap(px(8.))
+                .gap(px(theme::SPACE_SM))
                 .child(text(
                     time.strftime(l.text("about-build-time-format")).to_string(),
                 ))
                 .child(
                     div()
-                        .px(px(6.))
-                        .rounded(px(4.))
+                        .px(px(theme::SPACE_SM))
+                        .rounded(px(theme::CHECK_RADIUS))
                         .bg(self.material.control_bg(p))
                         .text_size(px(self.ui_text_size(12.)))
                         .text_color(rgb(p.muted))
@@ -616,7 +661,7 @@ impl Presenter {
                 p,
             )
             .role(Role::Link)
-            .rounded(px(4.))
+            .rounded(px(theme::CHECK_RADIUS))
             .text_size(px(self.ui_text_size(14.)))
             .text_color(rgb(p.accent_text))
             .hover(|style| style.underline())
@@ -640,8 +685,8 @@ impl Presenter {
                     .flex_wrap()
                     .items_center()
                     .justify_between()
-                    .gap(px(12.))
-                    .py(px(12.))
+                    .gap(px(theme::SPACE_MD))
+                    .py(px(theme::SPACE_MD))
                     .border_b_1()
                     .border_color(self.material.hairline_color(p))
                     .child(
@@ -660,6 +705,18 @@ impl Presenter {
     fn settings_footer_paper(&self, layout: SettingsLayout, p: Palette) -> gpui::AnyElement {
         let data = &self.data.preferences;
         let l = self.locale;
+        let display_pending = self
+            .data
+            .displays
+            .as_ref()
+            .is_some_and(|panel| panel.roles.pending);
+        let status_dot = if self.data.save_error.is_some() || data.panel.error.is_some() {
+            p.error
+        } else if self.data.busy || self.data.dirty || !data.writable || display_pending {
+            p.warning
+        } else {
+            p.success
+        };
         let mut footer = self
             .material
             .panel(p)
@@ -668,10 +725,10 @@ impl Presenter {
             .when(!layout.narrow, |v| v.ml(px(layout.body_offset)))
             .flex_shrink_0()
             .px(px(layout.content_pad_x))
-            .py(px(4.))
+            .py(px(theme::SPACE_XS))
             .flex()
             .flex_col()
-            .gap(px(4.));
+            .gap(px(theme::SPACE_XS));
         if !data.writable {
             footer = footer.child(
                 div()
@@ -705,27 +762,29 @@ impl Presenter {
                     .flex()
                     .flex_wrap()
                     .items_center()
-                    .gap(px(8.))
+                    .gap(px(theme::SPACE_SM))
+                    .child(
+                        div()
+                            .id("settings-feedback-dot")
+                            .debug_selector(|| "settings-feedback-dot".into())
+                            .size(px(8.))
+                            .flex_shrink_0()
+                            .rounded(px(theme::PILL_RADIUS))
+                            .bg(rgb(status_dot)),
+                    )
                     .child(
                         div()
                             .text_size(px(self.data.typography.size(14.)))
                             .text_color(rgb(p.muted))
-                            .child(
-                                l.text(if self.data.busy {
-                                    "settings-applying"
-                                } else if self.data.dirty {
-                                    "settings-unsaved"
-                                } else if self
-                                    .data
-                                    .displays
-                                    .as_ref()
-                                    .is_some_and(|panel| panel.roles.pending)
-                                {
-                                    "settings-saved-display-pending"
-                                } else {
-                                    "settings-saved"
-                                }),
-                            ),
+                            .child(l.text(if self.data.busy {
+                                "settings-applying"
+                            } else if self.data.dirty {
+                                "settings-unsaved"
+                            } else if display_pending {
+                                "settings-saved-display-pending"
+                            } else {
+                                "settings-saved"
+                            })),
                     )
                     .when(self.data.dirty, |v| {
                         v.child(self.button(
@@ -740,6 +799,8 @@ impl Presenter {
             )
             .into_any_element()
     }
+
+    #[inline(never)]
     fn settings_recent_files(
         &self,
         mut content: gpui::Stateful<gpui::Div>,
@@ -748,14 +809,16 @@ impl Presenter {
     ) -> gpui::Stateful<gpui::Div> {
         let data = &self.data.preferences;
         let l = self.locale;
+        let hairline = self.material.hairline_color(p);
+        let hover_bg = self.material.control_hover_bg(p);
         let files = &data.settings.general.recent_files;
         content = content.child(
             div()
                 .flex()
                 .items_center()
                 .justify_between()
-                .gap(px(12.))
-                .py(px(4.))
+                .gap(px(theme::SPACE_MD))
+                .py(px(theme::SPACE_XS))
                 .child(
                     div()
                         .text_size(px(self.ui_text_size(12.)))
@@ -783,12 +846,15 @@ impl Presenter {
         if files.is_empty() {
             content = content.child(
                 div()
-                    .py(px(16.))
+                    .py(px(theme::SPACE_LG))
                     .text_color(rgb(p.muted))
                     .child(l.text("recent-empty")),
             );
         }
         for (index, path) in files.iter().enumerate() {
+            if index > 0 {
+                content = content.child(div().h(px(1.)).w_full().bg(hairline));
+            }
             let (name, parent) = settings_panel::recent_copy(path);
             content = content.child(
                 div()
@@ -798,18 +864,25 @@ impl Presenter {
                     .aria_label(path.clone())
                     .tab_index(0)
                     .tab_stop(true)
+                    .rounded(px(theme::CONTROL_RADIUS))
                     .border(px(theme::FOCUS_WIDTH))
                     .border_color(gpui::transparent_black())
                     .focus(|style| style.border_color(rgb(p.focus)))
+                    .hover(move |style| style.bg(hover_bg))
                     .tooltip(self.text_tooltip(path.clone(), p))
                     .min_h(px(theme::SETTINGS_ROW))
                     .flex_shrink_0()
-                    .py(px(8.))
-                    .px(px(8.))
+                    .py(px(theme::SPACE_SM))
+                    .px(px(theme::SPACE_SM))
                     .flex()
                     .flex_col()
-                    .gap(px(4.))
-                    .child(div().text_color(rgb(p.ink)).child(name))
+                    .gap(px(theme::SPACE_XS))
+                    .child(
+                        div()
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(rgb(p.ink))
+                            .child(name),
+                    )
                     .child(
                         div()
                             .id(SharedString::from(format!(
@@ -825,79 +898,111 @@ impl Presenter {
         }
         content
     }
+
+    fn settings_control_track(&self, p: Palette) -> Div {
+        div()
+            .flex()
+            .items_center()
+            .flex_wrap()
+            .rounded(px(theme::PANEL_RADIUS))
+            .border_1()
+            .border_color(self.material.control_edge_color(p))
+            .bg(self.material.control_bg(p))
+    }
+
+    #[inline(never)]
     fn setting_row(&self, field: Field, enabled: bool, p: Palette) -> impl IntoElement {
         let data = &self.data.preferences;
         let l = self.locale;
         let value = settings_panel::value(&data.settings, field);
         let label = l.text(&format!("settings-field-{}", field.id.replace('.', "-")));
-        let mut controls = self.segmented(p).flex_shrink_0().max_w_full();
-        match field.kind {
-            Kind::FontFamily => {
-                controls = controls
-                    .child(
-                        self.button(
-                            "setting-font-family".into(),
-                            if value.is_empty() {
-                                l.text("settings-font-default").into()
-                            } else {
-                                value.clone()
-                            },
-                            enabled,
-                            data.panel.font_picker.is_some(),
-                            Intent::ToggleFontPicker,
-                            p,
-                        )
-                        .track_focus(&self.font_picker_focus.clone().tab_stop(enabled)),
-                    )
-                    .child(self.button(
-                        "setting-font-default".into(),
-                        l.text("settings-restore-default").into(),
-                        enabled && !value.is_empty(),
-                        false,
-                        Intent::EditSetting(field.id, String::new()),
+        let controls = match field.kind {
+            Kind::FontFamily => self
+                .settings_control_track(p)
+                .flex_shrink_0()
+                .max_w_full()
+                .child(
+                    self.button(
+                        "setting-font-family".into(),
+                        if value.is_empty() {
+                            l.text("settings-font-default").into()
+                        } else {
+                            value.clone()
+                        },
+                        enabled,
+                        data.panel.font_picker.is_some(),
+                        Intent::ToggleFontPicker,
                         p,
-                    ));
-            }
+                    )
+                    .track_focus(&self.font_picker_focus.clone().tab_stop(enabled)),
+                )
+                .child(self.button(
+                    "setting-font-default".into(),
+                    l.text("settings-restore-default").into(),
+                    enabled && !value.is_empty(),
+                    false,
+                    Intent::EditSetting(field.id, String::new()),
+                    p,
+                )),
             Kind::Toggle => {
                 let checked = value == "true";
-                controls = controls.child(
-                    self.button(
-                        format!("setting-{}", field.id),
-                        l.text(if checked {
-                            "settings-on"
+                self.settings_control_track(p)
+                    .flex_shrink_0()
+                    .max_w_full()
+                    .child(
+                        self.button(
+                            format!("setting-{}", field.id),
+                            l.text(if checked {
+                                "settings-on"
+                            } else {
+                                "settings-off"
+                            })
+                            .into(),
+                            enabled,
+                            checked,
+                            Intent::EditSetting(field.id, (!checked).to_string()),
+                            p,
+                        )
+                        .role(Role::Switch)
+                        .aria_label(if enabled {
+                            label.to_owned()
                         } else {
-                            "settings-off"
+                            l.format("disabled-label", &[("label", label.to_owned())])
                         })
-                        .into(),
-                        enabled,
-                        checked,
-                        Intent::EditSetting(field.id, (!checked).to_string()),
-                        p,
+                        .aria_toggled(if checked {
+                            gpui::Toggled::True
+                        } else {
+                            gpui::Toggled::False
+                        }),
                     )
-                    .role(Role::Switch)
-                    .aria_label(if enabled {
-                        label.to_owned()
-                    } else {
-                        l.format("disabled-label", &[("label", label.to_owned())])
-                    })
-                    .aria_toggled(if checked {
-                        gpui::Toggled::True
-                    } else {
-                        gpui::Toggled::False
-                    }),
-                )
             }
             Kind::Choice(choices) => {
-                for choice in choices {
-                    controls = controls.child(self.button(
-                        format!("setting-{}-{choice}", field.id),
-                        l.text(&format!("settings-choice-{choice}")).into(),
-                        enabled,
-                        value == *choice,
-                        Intent::EditSetting(field.id, (*choice).into()),
-                        p,
-                    ));
+                let mut track = self.settings_control_track(p).flex_shrink_0().max_w_full();
+                if field.id == "general.backdrop" {
+                    for backdrop in self.material.supported_backdrops() {
+                        let choice = backdrop.as_str();
+                        track = track.child(self.button(
+                            format!("setting-{}-{choice}", field.id),
+                            l.text(&format!("settings-choice-{choice}")).into(),
+                            enabled,
+                            value == choice,
+                            Intent::EditSetting(field.id, choice.into()),
+                            p,
+                        ));
+                    }
+                } else {
+                    for choice in choices {
+                        track = track.child(self.button(
+                            format!("setting-{}-{choice}", field.id),
+                            l.text(&format!("settings-choice-{choice}")).into(),
+                            enabled,
+                            value == *choice,
+                            Intent::EditSetting(field.id, (*choice).into()),
+                            p,
+                        ));
+                    }
                 }
+                track
             }
             Kind::Number {
                 min,
@@ -906,25 +1011,33 @@ impl Presenter {
                 integer,
             } => {
                 let number = value.parse::<f64>().unwrap_or(min);
-                controls = controls.child(self.button(
-                    format!("setting-{}-minus", field.id),
-                    "−".into(),
-                    enabled && number > min,
-                    false,
-                    Intent::EditSetting(field.id, number_text((number - step).max(min), integer)),
-                    p,
-                ));
-                controls = controls.child(self.value_editor(field, &value, enabled, p));
-                controls = controls.child(self.button(
-                    format!("setting-{}-plus", field.id),
-                    "+".into(),
-                    enabled && number < max,
-                    false,
-                    Intent::EditSetting(field.id, number_text((number + step).min(max), integer)),
-                    p,
-                ));
+                let mut track = self
+                    .settings_control_track(p)
+                    .child(self.button(
+                        format!("setting-{}-minus", field.id),
+                        "−".into(),
+                        enabled && number > min,
+                        false,
+                        Intent::EditSetting(
+                            field.id,
+                            number_text((number - step).max(min), integer),
+                        ),
+                        p,
+                    ))
+                    .child(self.value_editor(field, &value, enabled, p))
+                    .child(self.button(
+                        format!("setting-{}-plus", field.id),
+                        "+".into(),
+                        enabled && number < max,
+                        false,
+                        Intent::EditSetting(
+                            field.id,
+                            number_text((number + step).min(max), integer),
+                        ),
+                        p,
+                    ));
                 if field.id == "general.ui_font_size" {
-                    controls = controls.child(self.button(
+                    track = track.child(self.button(
                         "setting-font-size-default".into(),
                         l.text("settings-restore-default").into(),
                         enabled && number != 16.,
@@ -933,37 +1046,61 @@ impl Presenter {
                         p,
                     ));
                 }
-                if matches!(
+                let has_slider = matches!(
                     field.id,
                     "presenter.next_slide_ratio"
                         | "presenter.notes_ratio"
                         | "pointer.highlighter_alpha"
                         | "pointer.laser_radius_norm"
                         | "pointer.pen_width_norm"
-                ) {
-                    controls = controls.child(self.setting_slider(field, number, enabled, p));
+                );
+                if has_slider {
+                    div()
+                        .flex()
+                        .items_center()
+                        .flex_wrap()
+                        .gap(px(theme::SPACE_SM))
+                        .flex_shrink_0()
+                        .max_w_full()
+                        .child(track)
+                        .child(self.setting_slider(field, number, enabled, p))
+                } else {
+                    track.flex_shrink_0().max_w_full()
                 }
             }
             Kind::Color => {
                 let rgba = u32::from_str_radix(&value, 16).unwrap_or(0);
-                controls = controls
+                div()
+                    .flex()
+                    .items_center()
+                    .flex_wrap()
+                    .gap(px(theme::SPACE_SM))
+                    .flex_shrink_0()
+                    .max_w_full()
                     .child(
                         div()
-                            .size(px(44.))
+                            .size(px(theme::CONTROL))
+                            .rounded(px(theme::CHECK_RADIUS))
                             .border_1()
-                            .border_color(rgb(p.border))
+                            .border_color(self.material.control_edge_color(p))
                             .bg(gpui::rgba(rgba)),
                     )
-                    .child(self.value_editor(field, &value, enabled, p));
+                    .child(
+                        self.settings_control_track(p)
+                            .child(self.value_editor(field, &value, enabled, p)),
+                    )
             }
-        }
+        };
         let mut caption = div()
             .flex_1()
             .min_w(px(180.))
-            .py(px(8.))
+            .py(px(theme::SPACE_SM))
             .child(div().text_color(rgb(p.ink)).child(label));
         let help = match field.id {
-            "general.glass_effect" => Some(self.material.status_key()),
+            "general.backdrop" => Some(self.material.status_key()),
+            "general.theme" if !self.material.supports_backdrop_picker() => {
+                Some(self.material.status_key())
+            }
             "display.presenter_start_fullscreen" => Some("settings-restart-help"),
             "general.reopen_last_document" => Some("settings-startup-help"),
             "display.audience_fullscreen" => Some("settings-fullscreen-help"),
@@ -976,7 +1113,7 @@ impl Presenter {
                 div()
                     .id(SharedString::from(help_id.clone()))
                     .debug_selector(move || help_id.clone())
-                    .mt(px(4.))
+                    .mt(px(theme::SPACE_XS))
                     .text_size(px(self.ui_text_size(12.)))
                     .text_color(rgb(p.muted))
                     .child(l.text(help)),
@@ -1001,14 +1138,14 @@ impl Presenter {
             })
             .min_h(px(theme::SETTINGS_ROW))
             .flex_shrink_0()
-            .py(px(4.))
+            .py(px(theme::SPACE_XS))
             .border_b_1()
             .border_color(self.material.hairline_color(p))
             .flex()
             .flex_wrap()
             .items_center()
             .justify_between()
-            .gap(px(12.))
+            .gap(px(theme::SPACE_MD))
             .child(caption)
             .child(controls)
             .when(
@@ -1029,8 +1166,8 @@ impl Presenter {
     }
     fn settings_section(&self, label: &str, p: Palette) -> impl IntoElement {
         div()
-            .pt(px(20.))
-            .pb(px(8.))
+            .pt(px(theme::SPACE_XL))
+            .pb(px(theme::SPACE_SM))
             .text_size(px(self.ui_text_size(14.)))
             .font_weight(gpui::FontWeight::SEMIBOLD)
             .text_color(rgb(p.muted))
@@ -1122,6 +1259,7 @@ impl Presenter {
         true
     }
 
+    #[inline(never)]
     fn font_picker(&self, enabled: bool, p: Palette) -> impl IntoElement {
         let data = &self.data.preferences;
         let picker = data.panel.font_picker.as_ref().expect("open font picker");
@@ -1140,6 +1278,10 @@ impl Presenter {
             .flex_col();
         let effective = &self.data.typography.family;
         let hover_bg = self.material.control_hover_bg(p);
+        let selected_bg = p
+            .selection
+            .resolve(p.sheet_solid, self.material.is_glass())
+            .color();
         for (index, family) in matches.iter().copied().enumerate() {
             let applied = family.eq_ignore_ascii_case(effective);
             let candidate = picker.selected == index;
@@ -1153,18 +1295,26 @@ impl Presenter {
                     .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                     .flex_shrink_0()
                     .min_h(px(theme::CONTROL))
-                    .rounded(px(6.))
+                    .rounded(px(theme::CONTROL_RADIUS))
                     .border_color(if candidate {
                         rgb(p.focus).into()
                     } else {
                         gpui::transparent_black()
                     })
-                    .when(candidate, |row| row.bg(rgb(p.accent_wash)))
+                    .when(candidate, |row| row.bg(selected_bg))
                     .hover(move |row| row.bg(hover_bg))
-                    .px(px(10.))
+                    .px(px(theme::SPACE_MD))
                     .flex()
                     .items_center()
-                    .gap(px(8.))
+                    .gap(px(theme::SPACE_SM))
+                    .child(
+                        div()
+                            .w(px(3.))
+                            .h(px(20.))
+                            .flex_shrink_0()
+                            .rounded(px(theme::PILL_RADIUS))
+                            .when(candidate, |bar| bar.bg(rgb(p.accent))),
+                    )
                     .child(
                         div()
                             .flex_1()
@@ -1192,16 +1342,20 @@ impl Presenter {
             .id("settings-font-picker")
             .w_full()
             .flex_shrink_0()
-            .rounded(px(theme::WELL_RADIUS))
+            .mt(px(theme::SPACE_SM))
+            .mb(px(theme::SPACE_SM))
+            .rounded(px(theme::CONTROL_RADIUS))
+            .border_1()
+            .border_color(self.material.hairline_color(p))
             .bg(self.material.well_bg(p))
-            .p(px(8.))
+            .p(px(theme::SPACE_SM))
             .flex()
             .flex_col()
-            .gap(px(4.))
+            .gap(px(theme::SPACE_XS))
             .child(self.font_search.clone().expect("font search input"))
             .child(
                 div()
-                    .px(px(8.))
+                    .px(px(theme::SPACE_SM))
                     .text_size(px(self.ui_text_size(12.)))
                     .text_color(rgb(p.body))
                     .child(
@@ -1217,14 +1371,14 @@ impl Presenter {
                         .debug_selector(|| "settings-font-empty".into())
                         .role(Role::Status)
                         .h(result_height)
-                        .p(px(8.))
+                        .p(px(theme::SPACE_SM))
                         .text_color(rgb(p.ink))
                         .child(self.locale.text("settings-font-empty")),
                 )
             })
             .child(
                 div()
-                    .px(px(8.))
+                    .px(px(theme::SPACE_SM))
                     .text_size(px(self.ui_text_size(12.)))
                     .text_color(rgb(p.muted))
                     .child(self.locale.text("settings-font-key-help")),
@@ -1253,6 +1407,7 @@ impl Presenter {
             p,
         )
     }
+    #[inline(never)]
     fn setting_slider(
         &self,
         field: Field,
@@ -1291,22 +1446,23 @@ impl Presenter {
             .tab_index(0)
             .tab_stop(enabled)
             .w(px(200.))
-            .h(px(44.))
+            .h(px(theme::CONTROL))
             .relative()
             .border_1()
-            .border_color(rgb(p.border))
-            .rounded(px(theme::RADIUS))
+            .border_color(self.material.control_edge_color(p))
+            .rounded(px(theme::CONTROL_RADIUS))
             .focus(|v| v.border_color(rgb(p.focus)))
             .bg(self.material.well_bg(p))
             .child(
                 div()
                     .absolute()
                     .left_0()
-                    .top(px(19.))
+                    .top(px(18.))
                     .h(px(6.))
+                    .rounded(px(theme::CHECK_RADIUS))
                     .w(relative(((value - min) / (max - min)).clamp(0., 1.) as f32))
                     // The only value mark on this control, so it needs 3:1 on the well.
-                    .bg(rgb(p.focus)),
+                    .bg(rgb(p.accent)),
             )
             .child(
                 canvas(move |bounds, _, _| measured.set(bounds), |_, _, _, _| {})

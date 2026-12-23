@@ -171,6 +171,9 @@ pub(crate) struct Shell {
     /// identity (TestPlatform display UUIDs are random), keeping `mapped`.
     #[cfg(all(test, feature = "test-support"))]
     test_topology: bool,
+    /// Optional host platform/build/accessibility override for deterministic R1 tests.
+    #[cfg(all(test, feature = "test-support"))]
+    pub(crate) material_host_override: Option<crate::presenter::material::MaterialHostOverride>,
     monitors: Vec<MonitorInfo>,
     monitor_error: Option<ferrostage_platform::PlatformError>,
     topology_valid: bool,
@@ -389,6 +392,8 @@ impl Shell {
             _watcher: inputs.watcher,
             #[cfg(all(test, feature = "test-support"))]
             test_topology: false,
+            #[cfg(all(test, feature = "test-support"))]
+            material_host_override: None,
             monitors,
             monitor_error,
             topology_valid,
@@ -477,6 +482,19 @@ impl Shell {
         policy::start_target(&self.monitors, &self.settings.settings.display)
             .err()
             .map(|e| e.localized(self.locale))
+    }
+
+    /// True when Start is blocked specifically because no audience display is
+    /// assigned or available (rather than loading/confirming or watcher failure).
+    pub(crate) fn start_blocked_by_missing_audience(&self) -> bool {
+        self.state.stage() == SessionStage::Ready
+            && !self.busy()
+            && !self.watcher_failed()
+            && self.mapped.is_ok()
+            && matches!(
+                policy::start_target(&self.monitors, &self.settings.settings.display),
+                Err(policy::ShellError::NoAudience)
+            )
     }
 
     pub(crate) fn monitor_error_text(&self) -> Option<String> {
@@ -593,6 +611,27 @@ impl Shell {
         cx.notify();
     }
 
+    pub(crate) fn resolve_outline_target(&self, entry_id: usize) -> Option<PhysicalPage> {
+        let page = self.workbench.document.as_ref().and_then(|session| {
+            session
+                .document
+                .outline
+                .iter()
+                .find(|entry| entry.id == entry_id)
+                .filter(|entry| entry.issue.is_none() && entry.content_number.is_some())
+                .and_then(|entry| entry.page)
+        })?;
+        self.state
+            .slide_map()
+            .and_then(|map| map.logical_for(page))
+            .map(|_| page)
+    }
+
+    fn sync_previews_suppression(&mut self) {
+        self.workbench.previews_suppressed =
+            self.crop_needs_confirmation() || self.crop_reload_pending_confirmation();
+    }
+
     fn dismiss_document_warning(&mut self, key: String) {
         let current = crate::presenter::layout_navigation::document_warnings(self);
         if !current.iter().any(|(candidate, _)| candidate == &key) {
@@ -685,6 +724,17 @@ impl Shell {
                 }
             }
             Intent::SurfaceSize(surface, target) => {
+                if surface == crate::workbench::Surface::Lookahead {
+                    self.sync_previews_suppression();
+                    if self.workbench_layout() != crate::workbench::WorkbenchLayout::Previews
+                        || self
+                            .workbench
+                            .lookahead_page(self.state.current_page())
+                            .is_none()
+                    {
+                        return;
+                    }
+                }
                 if self.workbench.surface_targets.get(&surface) != Some(&target) {
                     self.workbench.surface_targets.insert(surface, target);
                 } else {
@@ -714,6 +764,51 @@ impl Shell {
             Intent::BrowserView { id, view } => self.browser_view(id, view),
             Intent::BrowserOutlineJump { id, entry_id } => {
                 self.browser_outline_jump(id, entry_id, cx)
+            }
+            Intent::AuxiliaryMode(mode)
+                if !self.busy()
+                    && self.modal.is_none()
+                    && self.contextual.is_none()
+                    && self.workbench_layout() == crate::workbench::WorkbenchLayout::Previews =>
+            {
+                let has_directory = self
+                    .workbench
+                    .document
+                    .as_ref()
+                    .is_some_and(|session| !session.document.outline.is_empty());
+                let has_lookahead = self
+                    .workbench
+                    .document
+                    .as_ref()
+                    .and_then(|session| {
+                        crate::workbench::lookahead_step(
+                            &session.document.slide_map,
+                            self.state.current_page(),
+                        )
+                    })
+                    .is_some();
+                if has_directory && has_lookahead && self.workbench.auxiliary_mode != mode {
+                    self.workbench.auxiliary_mode = mode;
+                    if mode == crate::workbench::AuxiliaryMode::Directory {
+                        self.workbench.retire_lookahead();
+                    }
+                    self.update_render();
+                }
+            }
+            Intent::AuxiliaryOutlineJump {
+                generation,
+                entry_id,
+            } if !self.busy()
+                && self.modal.is_none()
+                && self.contextual.is_none()
+                && self.pending.is_none()
+                && self.state.stage() != SessionStage::Idle
+                && self.workbench_layout() == crate::workbench::WorkbenchLayout::Previews
+                && generation == self.state.generation() =>
+            {
+                if let Some(page) = self.resolve_outline_target(entry_id) {
+                    self.apply(Command::JumpTo(page), cx);
+                }
             }
             Intent::BrowserEdit { id, edit } => self.edit_browser(id, edit),
             Intent::BrowserJump { id, page } if self.workbench.grid => {
@@ -1085,7 +1180,10 @@ impl Shell {
                 self.workbench.page_number_mode = crate::workbench::PageNumberMode::Content;
                 self.workbench.browser_view = crate::workbench::BrowserView::Thumbnails;
                 self.workbench.previews_ratio = None;
+                self.workbench.auxiliary_mode = crate::workbench::AuxiliaryMode::Directory;
+                self.workbench.retire_lookahead();
                 self.workbench.document = Some(session);
+                self.sync_previews_suppression();
                 if old.0 != 0
                     && let Ok(worker) = &self.renderer
                 {
@@ -1691,6 +1789,9 @@ impl Shell {
         self.path = None;
         self.reset_crop_session();
         self.workbench.document = None;
+        self.workbench.auxiliary_mode = crate::workbench::AuxiliaryMode::Directory;
+        self.workbench.previews_suppressed = false;
+        self.workbench.retire_lookahead();
         self.workbench.clear_frames();
         if let Err(error) = self.replace_pdf_watch(&self.settings.settings.hot_reload.clone()) {
             self.warnings.push(error);
@@ -2300,6 +2401,7 @@ impl Shell {
 
     fn update_render(&mut self) {
         self.poll_crop();
+        self.sync_previews_suppression();
         if !self.reload_blocks_render()
             && let Ok(worker) = &self.renderer
         {
@@ -4196,6 +4298,9 @@ mod tests {
     include!("shell/presenter_time_tests.rs");
     include!("shell/outline_tests.rs");
     include!("shell/presenter_layout_tests.rs");
+    mod previews_layout_tests {
+        include!("shell/previews_layout_tests.rs");
+    }
     include!("shell/timed_playback_tests.rs");
     include!("shell/projection_status_tests.rs");
     include!("shell/home_preview_tests.rs");
@@ -4204,6 +4309,7 @@ mod tests {
     include!("shell/crop_gate_tests.rs");
     include!("shell/crop_view_tests.rs");
     include!("shell/titlebar_tests.rs");
+    include!("shell/bars_layout_tests.rs");
 
     fn headless_shell(
         cx: &mut TestAppContext,
@@ -7711,6 +7817,13 @@ mod tests {
             assert!(same_row(start.center().y, next.center().y));
             assert!(same_row(next.center().y, progress.center().y));
             assert!(progress.origin.y > title.bottom());
+            let start_face = visual.debug_bounds("start-face").unwrap();
+            let previous_face = visual.debug_bounds("previous-face").unwrap();
+            assert!((f32::from(start_face.size.height) - crate::theme::CONTROL).abs() <= 1.0);
+            assert!(
+                (f32::from(start_face.size.height) - f32::from(previous_face.size.height)).abs()
+                    <= 1.0
+            );
             assert!(start.size.height >= px(crate::theme::SESSION_CONTROL));
             assert!(visual.debug_bounds("stop").is_none());
             let notes = visual.debug_bounds("notes-panel").unwrap();
@@ -8069,7 +8182,8 @@ mod tests {
             shell.update(cx, |shell, cx| {
                 shell.store = fixture.store();
                 shell.settings.settings.general.theme = theme;
-                shell.settings.settings.general.glass_effect = true;
+                shell.settings.settings.general.backdrop =
+                    ferrostage_settings::Backdrop::platform_default();
                 shell.settings.settings.general.recent_files = vec![
                     r"C:\演示资料\项目评审\第一份文稿.pdf".into(),
                     r"D:\Archive\第二份文稿.pdf".into(),
