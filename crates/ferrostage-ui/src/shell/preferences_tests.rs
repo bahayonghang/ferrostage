@@ -698,6 +698,64 @@ fn settings_feedback_paper_keeps_alerts_and_retry_bounded_across_widths(cx: &mut
                 && retry.bottom() <= feedback.bottom(),
             "{w}x{h}: retry {retry:?} must stay inside feedback paper {feedback:?}"
         );
+        let dot = visual.debug_bounds("settings-feedback-dot").unwrap();
+        assert!(
+            dot.left() >= feedback.left()
+                && dot.right() <= feedback.right()
+                && dot.top() >= feedback.top()
+                && dot.bottom() <= feedback.bottom(),
+            "{w}x{h}: status dot {dot:?} must stay inside feedback paper {feedback:?}"
+        );
+    }
+}
+
+#[gpui::test]
+fn settings_visual_alignment_uses_3px_accent_bar_font_preview_well_and_feedback_strip(
+    cx: &mut TestAppContext,
+) {
+    let (shell, handle) = input_presenter(cx);
+    for theme in [
+        ferrostage_settings::Theme::Light,
+        ferrostage_settings::Theme::Dark,
+        ferrostage_settings::Theme::Black,
+    ] {
+        shell.update(cx, |shell, cx| {
+            shell.settings.settings.general.theme = theme;
+            shell.modal = Some(Modal::Settings);
+            shell.preferences.category = crate::settings_panel::Category::General;
+            cx.notify();
+        });
+        for (w, h) in [(1280., 800.), (710., 700.)] {
+            cx.simulate_window_resize(handle, size(px(w), px(h)));
+            redraw(handle, cx);
+            let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+            let general = visual.debug_bounds("settings-category-general").unwrap();
+            let bar = visual
+                .debug_bounds("settings-category-general-selected")
+                .unwrap();
+            assert_eq!(bar.size.width, px(3.), "{theme:?} {w}x{h}");
+            assert!(
+                bar.left() >= general.left() && bar.right() <= general.right(),
+                "{theme:?} {w}x{h}: {bar:?} vs {general:?}"
+            );
+            let body_paper = visual.debug_bounds("settings-body-paper").unwrap();
+            let font_well = visual.debug_bounds("settings-font-preview-well").unwrap();
+            assert!(
+                font_well.left() >= body_paper.left() && font_well.right() <= body_paper.right(),
+                "{theme:?} {w}x{h}: font well {font_well:?} vs {body_paper:?}"
+            );
+            let feedback = visual.debug_bounds("settings-feedback").unwrap();
+            let dot = visual.debug_bounds("settings-feedback-dot").unwrap();
+            assert_eq!(dot.size.width, px(8.));
+            assert_eq!(dot.size.height, px(8.));
+            assert!(
+                dot.left() >= feedback.left()
+                    && dot.right() <= feedback.right()
+                    && dot.top() >= feedback.top()
+                    && dot.bottom() <= feedback.bottom(),
+                "{theme:?} {w}x{h}: {dot:?} vs {feedback:?}"
+            );
+        }
     }
 }
 

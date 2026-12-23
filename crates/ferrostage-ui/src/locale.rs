@@ -235,4 +235,25 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn home_preparation_start_mode_labels_are_localized_and_middot_free() {
+        for language in ["zh-CN", "en-US"] {
+            let locale = Locale::new(language);
+            for key in [
+                "home-configured-target",
+                "home-start-mode",
+                "home-start-mode-dual",
+                "home-start-mode-dual-notes",
+                "home-start-mode-single",
+            ] {
+                let text = locale.text(key);
+                assert!(!text.is_empty(), "{language} missing {key}");
+                assert!(
+                    !text.contains('·'),
+                    "{language} {key} must not contain template middot: {text}"
+                );
+            }
+        }
+    }
 }

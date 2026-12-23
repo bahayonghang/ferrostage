@@ -409,6 +409,258 @@ pub fn recent_copy(path: &str) -> (String, String) {
     (name, parent)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PathRoot {
+    Relative,
+    UnixRoot,
+    UncRoot,
+    Drive,
+}
+
+struct ParsedRecentPath<'a> {
+    filename: &'a str,
+    parents: Vec<&'a str>,
+    root: PathRoot,
+    sep: char,
+}
+
+fn parse_recent_path(raw: &str) -> ParsedRecentPath<'_> {
+    let sep = if raw.contains('\\') { '\\' } else { '/' };
+    let (root, rest) = if raw.starts_with(r"\\") || raw.starts_with("//") {
+        (PathRoot::UncRoot, raw.trim_start_matches(['\\', '/']))
+    } else if raw.len() >= 2 && raw.as_bytes()[0].is_ascii_alphabetic() && raw.as_bytes()[1] == b':'
+    {
+        (PathRoot::Drive, raw)
+    } else if raw.starts_with('/') || raw.starts_with('\\') {
+        (PathRoot::UnixRoot, raw.trim_start_matches(['/', '\\']))
+    } else {
+        (PathRoot::Relative, raw)
+    };
+    let mut segments: Vec<&str> = rest
+        .split(['/', '\\'])
+        .filter(|segment| !segment.is_empty() && *segment != ".")
+        .collect();
+    if root == PathRoot::Drive && segments.len() == 1 && segments[0].len() > 2 {
+        let (drive, file) = segments[0].split_at(2);
+        return ParsedRecentPath {
+            filename: file,
+            parents: vec![drive],
+            root,
+            sep,
+        };
+    }
+    if segments.is_empty() || (root == PathRoot::Drive && segments.len() == 1) {
+        return ParsedRecentPath {
+            filename: raw,
+            parents: Vec::new(),
+            root,
+            sep,
+        };
+    }
+    let filename = segments.pop().unwrap_or(raw);
+    ParsedRecentPath {
+        filename,
+        parents: segments,
+        root,
+        sep,
+    }
+}
+
+/// Extract the filename segment across both Windows `\` and Unix `/` paths
+/// without mutating the underlying path string.
+pub fn recent_filename(path: &str) -> String {
+    parse_recent_path(path).filename.to_owned()
+}
+
+fn char_display_cols(ch: char) -> usize {
+    let code = ch as u32;
+    if matches!(
+        code,
+        0x1100..=0x115F
+            | 0x2E80..=0xA4CF
+            | 0xAC00..=0xD7A3
+            | 0xF900..=0xFAFF
+            | 0xFE10..=0xFE6F
+            | 0xFF00..=0xFF60
+            | 0xFFE0..=0xFFE6
+            | 0x20000..=0x2FFFD
+            | 0x30000..=0x3FFFD
+    ) {
+        2
+    } else {
+        1
+    }
+}
+
+fn str_display_cols(text: &str) -> usize {
+    text.chars().map(char_display_cols).sum()
+}
+
+fn middle_elide(text: &str, max_cols: usize) -> String {
+    if str_display_cols(text) <= max_cols {
+        return text.to_owned();
+    }
+    if max_cols <= 1 {
+        return "…".into();
+    }
+    let kept = max_cols - 1;
+    let head_budget = kept / 2;
+    let tail_budget = kept - head_budget;
+
+    let chars: Vec<(char, usize)> = text.chars().map(|ch| (ch, char_display_cols(ch))).collect();
+    let mut head = String::new();
+    let mut head_cols = 0usize;
+    let mut head_count = 0usize;
+    for &(ch, cols) in &chars {
+        if head_cols + cols > head_budget {
+            break;
+        }
+        head.push(ch);
+        head_cols += cols;
+        head_count += 1;
+    }
+
+    let mut tail_chars = Vec::new();
+    let mut tail_cols = 0usize;
+    for &(ch, cols) in chars[head_count..].iter().rev() {
+        if tail_cols + cols > tail_budget {
+            break;
+        }
+        tail_chars.push(ch);
+        tail_cols += cols;
+    }
+    tail_chars.reverse();
+    let tail: String = tail_chars.into_iter().collect();
+    format!("{head}…{tail}")
+}
+
+fn compact_pair(first: &str, last: &str, sep_str: &str, prefix: &str, max_cols: usize) -> String {
+    let fixed = str_display_cols(prefix) + str_display_cols(sep_str);
+    let rem = max_cols.saturating_sub(fixed);
+    if rem < 4 {
+        let joined = format!("{prefix}{first}{sep_str}{last}");
+        return middle_elide(&joined, max_cols);
+    }
+    let first_cols = str_display_cols(first);
+    let last_cols = str_display_cols(last);
+    let half = rem / 2;
+    let (first_budget, last_budget) = if last_cols <= half {
+        (rem - last_cols, last_cols)
+    } else if first_cols <= half {
+        (first_cols, rem - first_cols)
+    } else {
+        (half, rem - half)
+    };
+    format!(
+        "{prefix}{}{sep_str}{}",
+        middle_elide(first, first_budget),
+        middle_elide(last, last_budget)
+    )
+}
+
+fn format_distinguishing_parent(
+    parsed: &ParsedRecentPath<'_>,
+    mut keep_segments: usize,
+    max_cols: usize,
+) -> String {
+    if parsed.parents.is_empty() {
+        return match parsed.root {
+            PathRoot::UnixRoot => parsed.sep.to_string(),
+            PathRoot::UncRoot => format!("{}{}", parsed.sep, parsed.sep),
+            PathRoot::Relative | PathRoot::Drive => String::new(),
+        };
+    }
+    if parsed.root == PathRoot::Drive && parsed.parents.len() == 1 {
+        return format!("{}{}", parsed.parents[0], parsed.sep);
+    }
+    // Never replace a lone Windows drive letter (`C:`) with `…`; showing `C:\dir`
+    // is both clearer and practically identical in width.
+    if parsed.root == PathRoot::Drive && parsed.parents.len().saturating_sub(keep_segments) == 1 {
+        keep_segments = parsed.parents.len();
+    }
+    let omitted = parsed.parents.len().saturating_sub(keep_segments);
+    let tail = &parsed.parents[omitted..];
+    let sep = parsed.sep;
+    let sep_str = sep.to_string();
+    let prefix = if omitted > 0 {
+        format!("…{sep}")
+    } else {
+        match parsed.root {
+            PathRoot::UnixRoot => sep_str.clone(),
+            PathRoot::UncRoot => format!("{sep}{sep}"),
+            PathRoot::Drive | PathRoot::Relative => String::new(),
+        }
+    };
+
+    let full = format!("{prefix}{}", tail.join(&sep_str));
+    if max_cols == 0 || str_display_cols(&full) <= max_cols {
+        return full;
+    }
+
+    match tail.len() {
+        0 => String::new(),
+        1 => {
+            let prefix_cols = str_display_cols(&prefix);
+            let seg_budget = max_cols.saturating_sub(prefix_cols);
+            if seg_budget >= 3 {
+                format!("{prefix}{}", middle_elide(tail[0], seg_budget))
+            } else {
+                middle_elide(&full, max_cols)
+            }
+        }
+        2 => compact_pair(tail[0], tail[1], &sep_str, &prefix, max_cols),
+        _ => {
+            let middle_sep = format!("{sep}…{sep}");
+            let first = tail[0];
+            let last = tail[tail.len() - 1];
+            let collapsed = format!("{prefix}{first}{middle_sep}{last}");
+            if str_display_cols(&collapsed) <= max_cols {
+                collapsed
+            } else {
+                compact_pair(first, last, &middle_sep, &prefix, max_cols)
+            }
+        }
+    }
+}
+
+/// Compute the shortest distinguishing parent path suffix for each visible recent
+/// file without mutating the underlying paths.
+///
+/// When multiple visible entries share the same filename (even inside identically
+/// named leaf directories such as `.../alpha/out/slides.pdf` vs `.../beta/out/slides.pdf`),
+/// each colliding entry expands upward until reaching its first differing ancestor
+/// segment while eliding shared ancestor prefixes. When narrow widths (`max_cols > 0`)
+/// require compaction, intermediate identical segments collapse first and long segments
+/// middle-elide so both the distinguishing ancestor and leaf remain legible.
+pub fn distinguishing_parent_labels(paths: &[&str], max_cols: usize) -> Vec<String> {
+    let parsed: Vec<ParsedRecentPath<'_>> =
+        paths.iter().map(|path| parse_recent_path(path)).collect();
+    parsed
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| {
+            if entry.parents.is_empty() {
+                return format_distinguishing_parent(entry, 0, max_cols);
+            }
+            let mut keep = 1usize;
+            while keep < entry.parents.len() {
+                let suffix = &entry.parents[entry.parents.len() - keep..];
+                let collides = parsed.iter().enumerate().any(|(peer_idx, peer)| {
+                    peer_idx != index
+                        && peer.filename.eq_ignore_ascii_case(entry.filename)
+                        && peer.parents.len() >= keep
+                        && &peer.parents[peer.parents.len() - keep..] == suffix
+                });
+                if !collides {
+                    break;
+                }
+                keep += 1;
+            }
+            format_distinguishing_parent(entry, keep, max_cols)
+        })
+        .collect()
+}
+
 pub fn bindings_mut<'a>(keys: &'a mut Keybindings, action: &str) -> Option<&'a mut Vec<String>> {
     Some(match action {
         "next" => &mut keys.next,
@@ -509,5 +761,114 @@ mod tests {
         );
         let next = edit(&settings, "timer.target_minutes", "42").unwrap();
         assert_eq!(next.timer.target_minutes, 42);
+    }
+
+    #[test]
+    fn distinguishing_parent_labels_separates_same_leaf_projects_prefixes_and_narrow_widths() {
+        // 1. Same filename AND same leaf directory across different projects (Unix).
+        let unix_same_leaf = distinguishing_parent_labels(
+            &[
+                "/talks/workspace/2026/alpha/out/slides.pdf",
+                "/talks/workspace/2026/beta/out/slides.pdf",
+            ],
+            40,
+        );
+        assert_eq!(unix_same_leaf, vec!["…/alpha/out", "…/beta/out"]);
+
+        // 2. Same filename AND same leaf directory across different projects (Windows).
+        let win_same_leaf = distinguishing_parent_labels(
+            &[
+                r"C:\work\client-a\build\deck.pdf",
+                r"C:\work\client-b\build\deck.pdf",
+            ],
+            40,
+        );
+        assert_eq!(
+            win_same_leaf,
+            vec![r"…\client-a\build", r"…\client-b\build"]
+        );
+
+        // 3. Ordinary same-name with different immediate parent directories.
+        let ordinary_same_name = distinguishing_parent_labels(
+            &[
+                r"C:\talks\spring\slides.pdf",
+                r"C:\talks\autumn\slides.pdf",
+                "gamma/slides.pdf",
+            ],
+            40,
+        );
+        assert_eq!(ordinary_same_name, vec![r"…\spring", r"…\autumn", "gamma"]);
+
+        // 4. Distinct filenames, root-only files, and bare filenames.
+        let distinct = distinguishing_parent_labels(
+            &[
+                r"D:\Archive\talk-a.pdf",
+                "/talks/demo/talk-b.pdf",
+                "unknown.pdf",
+                "/root-only.pdf",
+                r"C:\drive-only.pdf",
+            ],
+            40,
+        );
+        assert_eq!(distinct, vec![r"D:\Archive", "…/demo", "", "/", r"C:\"]);
+
+        // 5. Path where one parent chain is a suffix of another, plus drive-differing paths.
+        let suffix_contained =
+            distinguishing_parent_labels(&["/a/out/slides.pdf", "/x/a/out/slides.pdf"], 40);
+        assert_eq!(suffix_contained, vec!["/a/out", "/x/a/out"]);
+        let drive_diff = distinguishing_parent_labels(
+            &[r"C:\slides\out\deck.pdf", r"D:\slides\out\deck.pdf"],
+            40,
+        );
+        assert_eq!(drive_diff, vec![r"C:\slides\out", r"D:\slides\out"]);
+
+        // 6. Deep identical tail + long common prefix: wide shows full suffix, narrow collapses middle.
+        let deep_paths = [
+            "/very/deep/shared/workspace/alpha/2026/spring/exports/out/slides.pdf",
+            "/very/deep/shared/workspace/beta/2026/spring/exports/out/slides.pdf",
+        ];
+        assert_eq!(
+            distinguishing_parent_labels(&deep_paths, 44),
+            vec![
+                "…/alpha/2026/spring/exports/out",
+                "…/beta/2026/spring/exports/out",
+            ]
+        );
+        assert_eq!(
+            distinguishing_parent_labels(&deep_paths, 20),
+            vec!["…/alpha/…/out", "…/beta/…/out"]
+        );
+
+        // 7. Narrow-window truncation preserves distinguishing ancestor AND leaf directory.
+        let narrow_long = distinguishing_parent_labels(
+            &[
+                "/shared/very-long-project-alpha/out/slides.pdf",
+                "/shared/very-long-project-beta/out/slides.pdf",
+            ],
+            22,
+        );
+        assert_ne!(narrow_long[0], narrow_long[1]);
+        assert!(narrow_long[0].ends_with("/out") && narrow_long[0].contains("alpha"));
+        assert!(narrow_long[1].ends_with("/out") && narrow_long[1].contains("beta"));
+        assert!(str_display_cols(&narrow_long[0]) <= 22);
+        assert!(str_display_cols(&narrow_long[1]) <= 22);
+
+        // 8. UNC paths and cross-platform filename extraction.
+        let unc = distinguishing_parent_labels(
+            &[
+                r"\\fileserver\decks\team-a\out\slides.pdf",
+                r"\\fileserver\decks\team-b\out\slides.pdf",
+            ],
+            40,
+        );
+        assert_eq!(unc, vec![r"…\team-a\out", r"…\team-b\out"]);
+        assert_eq!(
+            recent_filename(r"C:\work\client-a\build\deck.pdf"),
+            "deck.pdf"
+        );
+        assert_eq!(
+            recent_filename("/talks/project-a/build/slides.pdf"),
+            "slides.pdf"
+        );
     }
 }

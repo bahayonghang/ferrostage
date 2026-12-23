@@ -253,3 +253,277 @@ fn home_error_banner_is_pinned_above_the_fold(cx: &mut TestAppContext) {
         "home error banner must stay visible above home cards: {banner:?} vs {history:?}"
     );
 }
+
+#[gpui::test]
+fn home_recent_rows_distinguish_same_leaf_paths_use_3px_bar_and_keep_full_paths(
+    cx: &mut TestAppContext,
+) {
+    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/pdf/raster.pdf");
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let temp_root = std::env::temp_dir().join(format!(
+        "ferrostage-t28-recent-{}-{}",
+        std::process::id(),
+        stamp
+    ));
+    let alpha_dir = temp_root.join("shared-org").join("project-alpha").join("out");
+    let beta_dir = temp_root.join("shared-org").join("project-beta").join("out");
+    std::fs::create_dir_all(&alpha_dir).unwrap();
+    std::fs::create_dir_all(&beta_dir).unwrap();
+    let alpha_pdf = alpha_dir.join("slides.pdf");
+    let beta_pdf = beta_dir.join("slides.pdf");
+    std::fs::copy(&fixture, &alpha_pdf).unwrap();
+    std::fs::copy(&fixture, &beta_pdf).unwrap();
+    struct TempGuard(PathBuf);
+    impl Drop for TempGuard {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let _guard = TempGuard(temp_root);
+
+    let (shell, handle) = input_presenter(cx);
+    let alpha_str = alpha_pdf.to_string_lossy().into_owned();
+    let beta_str = beta_pdf.to_string_lossy().into_owned();
+    let third_str = "/talks/archive/client-c/build/deck.pdf".to_owned();
+    shell.update(cx, |s, cx| {
+        s.renderer = Ok(RenderHandle::with_backend(
+            || {
+                Box::new(HomePreviewBackend {
+                    loaded: None,
+                    removals: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+                })
+            },
+            ferrostage_render::CacheBudgets::default(),
+        )
+        .unwrap());
+        s.settings.settings.general.recent_files = vec![
+            alpha_str.clone(),
+            beta_str.clone(),
+            third_str.clone(),
+        ];
+        cx.notify();
+    });
+    cx.simulate_window_resize(handle, size(px(1280.), px(800.)));
+    redraw(handle, cx);
+    let presenter = handle.downcast::<Presenter>().unwrap();
+
+    // 1. Rendered recent list distinguishes same-name + same-leaf-directory projects
+    //    without mutating raw import paths or accessible labels.
+    let probe = presenter
+        .update(cx, |view, window, _| view.home_recent_display_probe(window))
+        .unwrap();
+    assert_eq!(probe.len(), 3);
+    assert_eq!(probe[0].filename, "slides.pdf");
+    assert_eq!(probe[1].filename, "slides.pdf");
+    assert_eq!(probe[2].filename, "deck.pdf");
+    assert_ne!(probe[0].displayed_parent, probe[1].displayed_parent);
+    assert!(
+        probe[0].displayed_parent.contains("project-alpha")
+            && probe[0].displayed_parent.ends_with("out"),
+        "expected project-alpha/out suffix, got {}",
+        probe[0].displayed_parent
+    );
+    assert!(
+        probe[1].displayed_parent.contains("project-beta")
+            && probe[1].displayed_parent.ends_with("out"),
+        "expected project-beta/out suffix, got {}",
+        probe[1].displayed_parent
+    );
+    assert_eq!(probe[2].displayed_parent, "…/build");
+    assert_eq!(probe[0].raw_path, alpha_str);
+    assert_eq!(probe[1].raw_path, beta_str);
+    assert!(probe[0].aria_label.contains(&alpha_str));
+    assert!(probe[1].aria_label.contains(&beta_str));
+
+    // 2. Fixed 3px left selection bar slot never shifts row text when selection moves.
+    let (name0_before, name1_before) = {
+        let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+        let ind0 = visual.debug_bounds("recent-0-indicator").unwrap();
+        let ind1 = visual.debug_bounds("recent-1-indicator").unwrap();
+        assert_eq!(ind0.size.width, px(3.));
+        assert_eq!(ind1.size.width, px(3.));
+        assert!(visual.debug_bounds("recent-0-selected").is_none());
+        assert!(visual.debug_bounds("recent-1-selected").is_none());
+        (
+            visual.debug_bounds("recent-0-name").unwrap().left(),
+            visual.debug_bounds("recent-1-name").unwrap().left(),
+        )
+    };
+
+    click_control(handle, "recent-0", cx);
+    settle_home_preview(&shell, cx);
+    redraw(handle, cx);
+    {
+        let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+        let sel0 = visual.debug_bounds("recent-0-selected").unwrap();
+        assert_eq!(sel0.size.width, px(3.));
+        assert!(visual.debug_bounds("recent-1-selected").is_none());
+        assert_eq!(visual.debug_bounds("recent-0-name").unwrap().left(), name0_before);
+        assert_eq!(visual.debug_bounds("recent-1-name").unwrap().left(), name1_before);
+        assert!(visual.debug_bounds("home-open-selected").is_some());
+    }
+
+    // 3. Single primary CTA rule: while a preview is selected, Open Selected is
+    //    Primary and Open PDF demotes to Utility.
+    assert_eq!(
+        crate::presenter::button_kind(&Intent::Import(beta_pdf.clone()), true, false),
+        crate::theme::ButtonKind::Primary
+    );
+    assert_eq!(
+        crate::presenter::button_kind(&Intent::Open, false, false),
+        crate::theme::ButtonKind::Utility
+    );
+
+    // 4. Narrow viewport keeps suffixes distinguishing and Tab focus reveals full path.
+    cx.simulate_window_resize(handle, size(px(320.), px(240.)));
+    handle
+        .update(cx, |_, window, _| window.activate_window())
+        .unwrap();
+    redraw(handle, cx);
+    let narrow_probe = presenter
+        .update(cx, |view, window, _| view.home_recent_display_probe(window))
+        .unwrap();
+    assert_ne!(
+        narrow_probe[0].displayed_parent,
+        narrow_probe[1].displayed_parent
+    );
+    assert_eq!(narrow_probe[0].raw_path, alpha_str);
+    assert_eq!(narrow_probe[1].raw_path, beta_str);
+    // Focus is currently on `recent-0` from the click above; one Tab moves focus
+    // to `recent-1` and reveals the untouched full path disclosure at 320x240.
+    cx.simulate_keystrokes(handle, "tab");
+    cx.run_until_parked();
+    cx.test_window(handle).simulate_scheduled_frame();
+    redraw(handle, cx);
+    {
+        let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+        let full_path = visual.debug_bounds("recent-full-path").unwrap();
+        assert!(
+            full_path.left() >= px(0.) && full_path.right() <= px(320.),
+            "narrow full-path disclosure must stay within 320px: {full_path:?}"
+        );
+    }
+
+    // 5. Selecting recent-1 and clicking Open Selected imports the untouched full beta path.
+    cx.simulate_window_resize(handle, size(px(1280.), px(800.)));
+    redraw(handle, cx);
+    click_control(handle, "recent-1", cx);
+    settle_home_preview(&shell, cx);
+    redraw(handle, cx);
+    {
+        let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+        assert!(visual.debug_bounds("recent-0-selected").is_none());
+        assert_eq!(
+            visual.debug_bounds("recent-1-selected").unwrap().size.width,
+            px(3.)
+        );
+    }
+    click_control(handle, "home-open-selected", cx);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while shell.read_with(cx, |s, _| s.state.stage() == SessionStage::Idle) {
+        cx.run_until_parked();
+        shell.update(cx, |s, cx| s.poll_import(cx));
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    shell.read_with(cx, |s, _| {
+        assert_eq!(s.state.stage(), SessionStage::Ready);
+        assert_eq!(s.path.as_ref(), Some(&beta_pdf));
+    });
+}
+
+#[gpui::test]
+fn home_preparation_status_row_is_compact_middot_free_and_honest(cx: &mut TestAppContext) {
+    let (shell, handle) = input_presenter(cx);
+    let presenter = handle.downcast::<Presenter>().unwrap();
+    for language in ["zh-CN", "en-US"] {
+        for mode in [
+            ferrostage_settings::StartMode::Dual,
+            ferrostage_settings::StartMode::DualNotes,
+            ferrostage_settings::StartMode::Single,
+        ] {
+            shell.update(cx, |s, cx| {
+                s.locale = crate::locale::Locale::new(language);
+                s.monitors = vec![test_monitor()];
+                s.settings.settings.display.start_mode = mode;
+                cx.notify();
+            });
+            cx.simulate_window_resize(handle, size(px(1440.), px(900.)));
+            redraw(handle, cx);
+            let prep_probe = presenter.read_with(cx, |view, _| view.home_preparation_probe()).unwrap();
+            for text in [
+                prep_probe.target_label.as_str(),
+                prep_probe.target_primary.as_str(),
+                prep_probe.target_mode.as_deref().unwrap_or(""),
+                prep_probe.start_mode_label.as_str(),
+                prep_probe.start_mode_value.as_str(),
+            ] {
+                assert!(
+                    !text.contains('·'),
+                    "home preparation must not display middot separators ({language}, {mode:?}): {text}"
+                );
+                assert!(
+                    !text.contains("演示中") && !text.contains("Presenting") && !text.contains("已绘制") && !text.contains("Drawn"),
+                    "home preparation must never claim live projection ({language}, {mode:?}): {text}"
+                );
+            }
+            assert!(prep_probe.target_mode.is_some());
+            let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+            let content = visual.debug_bounds("home-content").unwrap();
+            let prep = visual.debug_bounds("home-preparation").unwrap();
+            let target_label = visual.debug_bounds("home-configured-target-label").unwrap();
+            let target_value = visual.debug_bounds("home-configured-target").unwrap();
+            let mode_label = visual.debug_bounds("home-start-mode-label").unwrap();
+            let mode_value = visual.debug_bounds("home-start-mode-value").unwrap();
+            assert!(
+                prep.size.width < content.size.width,
+                "wide home preparation should be compact instead of full-width empty card: {prep:?} vs {content:?}"
+            );
+            for inner in [target_label, target_value, mode_label, mode_value] {
+                assert!(
+                    inner.left() >= prep.left()
+                        && inner.right() <= prep.right()
+                        && inner.top() >= prep.top()
+                        && inner.bottom() <= prep.bottom(),
+                    "key-value part {inner:?} must stay inside home-preparation {prep:?}"
+                );
+            }
+        }
+    }
+}
+
+#[gpui::test]
+fn home_brand_stays_visible_with_selector_and_single_primary_cta(cx: &mut TestAppContext) {
+    let (shell, handle) = input_presenter(cx);
+    for (w, h) in [(1280., 800.), (320., 240.)] {
+        cx.simulate_window_resize(handle, size(px(w), px(h)));
+        redraw(handle, cx);
+        let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+        let content = visual.debug_bounds("home-content").unwrap();
+        let brand = visual.debug_bounds("home-brand").unwrap();
+        let history = visual.debug_bounds("home-history").unwrap();
+        assert!((brand.left() - content.left()).abs() <= px(2.));
+        assert!(brand.bottom() <= history.top());
+        assert!(visual.debug_bounds("welcome-open").is_some());
+        assert!(visual.debug_bounds("home-open-selected").is_none());
+    }
+
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/pdf/raster.pdf");
+    shell.update(cx, |s, cx| {
+        s.settings.settings.general.recent_files = vec![path.to_string_lossy().into_owned()];
+        s.poll_home_preview(cx);
+        cx.notify();
+    });
+    cx.simulate_window_resize(handle, size(px(1280.), px(800.)));
+    redraw(handle, cx);
+    let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+    assert!(visual.debug_bounds("home-brand").is_some());
+    assert!(visual.debug_bounds("home-open-selected").is_some());
+    assert!(visual.debug_bounds("welcome-open").is_some());
+    shell.read_with(cx, |s, _| {
+        assert!(s.home_preview.path.is_some());
+    });
+}
