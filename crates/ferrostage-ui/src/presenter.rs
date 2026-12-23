@@ -51,6 +51,7 @@ pub(crate) struct PresenterData {
     shell_warnings: Vec<String>,
     document_warnings: Vec<(String, String)>,
     start_reason: Option<String>,
+    start_needs_displays: bool,
     projection: Option<crate::shell::projection_status::ProjectionStatus>,
     configured_target: String,
     home_preview: crate::shell::home_preview::HomePreview,
@@ -136,6 +137,7 @@ impl PresenterData {
                     .collect()
             },
             start_reason: shell.start_reason(),
+            start_needs_displays: shell.start_blocked_by_missing_audience(),
             projection: shell.projection_status(),
             configured_target: shell.configured_projection_target(),
             home_preview: shell.home_preview.clone(),
@@ -220,6 +222,7 @@ pub(crate) struct Presenter {
     had_browser_view: Option<crate::workbench::BrowserView>,
     had_outline_focus: Option<usize>,
     progress_focus: FocusHandle,
+    displays_shortcut_focus: FocusHandle,
     font_picker_focus: FocusHandle,
     font_search: Option<gpui::Entity<font_search::FontSearch>>,
     font_results_scroll: gpui::ScrollHandle,
@@ -343,6 +346,12 @@ impl Render for FilenameTooltip {
             .whitespace_normal()
             .child(self.filename.clone())
     }
+}
+
+pub(super) struct ButtonOptions {
+    pub enabled: bool,
+    pub primary: bool,
+    pub min_h: f32,
 }
 
 impl Presenter {
@@ -624,6 +633,7 @@ impl Presenter {
             had_browser_view: None,
             had_outline_focus: None,
             progress_focus,
+            displays_shortcut_focus: cx.focus_handle(),
             font_picker_focus: cx.focus_handle(),
             font_search: None,
             font_results_scroll: gpui::ScrollHandle::new(),
@@ -662,6 +672,11 @@ impl Presenter {
     }
 
     #[cfg(all(test, feature = "test-support"))]
+    pub(crate) fn displays_shortcut_focused(&self, window: &Window) -> bool {
+        self.displays_shortcut_focus.is_focused(window)
+    }
+
+    #[cfg(all(test, feature = "test-support"))]
     pub(crate) fn material_probe(&self) -> material::MaterialProbe {
         self.material.probe()
     }
@@ -675,6 +690,32 @@ impl Presenter {
         intent: Intent,
         palette: Palette,
     ) -> Stateful<Div> {
+        self.button_with_options(
+            id,
+            label,
+            ButtonOptions {
+                enabled,
+                primary,
+                min_h: theme::CONTROL,
+            },
+            intent,
+            palette,
+        )
+    }
+
+    pub(super) fn button_with_options(
+        &self,
+        id: String,
+        label: String,
+        options: ButtonOptions,
+        intent: Intent,
+        palette: Palette,
+    ) -> Stateful<Div> {
+        let ButtonOptions {
+            enabled,
+            primary,
+            min_h,
+        } = options;
         let session = matches!(&intent, Intent::Start | Intent::Stop);
         let stop = matches!(&intent, Intent::Stop);
         let blank = match &intent {
@@ -689,9 +730,6 @@ impl Presenter {
             Intent::Document => Some(self.data.layout_menu.is_some()),
             _ => None,
         };
-        // The mode trigger shares Start's face height so the pair reads as one group.
-        let session_height = (session || matches!(&intent, Intent::StartModeMenu))
-            && self.data.stage != SessionStage::Presenting;
         let preference_control = matches!(
             &intent,
             Intent::EditSetting(_, _)
@@ -704,6 +742,13 @@ impl Presenter {
         );
         let menu_row = self.utility_row_index(&id).is_some();
         let kind = button_kind(&intent, primary, menu_row);
+        let is_segmented = matches!(
+            kind,
+            theme::ButtonKind::Segment
+                | theme::ButtonKind::Black
+                | theme::ButtonKind::White
+                | theme::ButtonKind::Tool
+        );
         let selected = match &intent {
             Intent::ToggleAutoplay => self.data.workbench.autoplay_paused,
             Intent::CropLayout { .. } => primary,
@@ -740,6 +785,30 @@ impl Presenter {
         let style = palette.button(kind, enabled, selected, self.material.is_glass());
         let indicator = style.indicator.filter(|_| selected);
         let selected_id = id.clone();
+        let face_id = format!("{id}-face");
+        let face_selector = face_id.clone();
+        let face_border = if selected {
+            self.material.hairline_color(palette)
+        } else {
+            theme::Tint::TRANSPARENT.color()
+        };
+        let horizontal_pad = if quiet_face {
+            theme::SPACE_SM
+        } else if session && !stop {
+            theme::SPACE_LG
+        } else if session
+            || matches!(
+                kind,
+                theme::ButtonKind::Navigation
+                    | theme::ButtonKind::Black
+                    | theme::ButtonKind::White
+                    | theme::ButtonKind::Tool
+            )
+        {
+            theme::SPACE_MD
+        } else {
+            theme::SPACE_LG
+        };
         self.activation_target(id.clone(), label.clone(), enabled, intent, palette)
             .when(toggle, |view| {
                 view.aria_toggled(if selected {
@@ -751,37 +820,27 @@ impl Presenter {
             .rounded(px(style.radius + theme::FOCUS_GAP))
             .child(
                 div()
-                    .id(SharedString::from(format!("{id}-face")))
-                    .min_h(px(if session_height {
-                        theme::SESSION_CONTROL
-                    } else {
-                        theme::CONTROL
-                    }))
-                    .px(px(if quiet_face {
-                        8.
-                    } else if session
-                        || matches!(
-                            kind,
-                            theme::ButtonKind::Navigation
-                                | theme::ButtonKind::Black
-                                | theme::ButtonKind::White
-                                | theme::ButtonKind::Tool
-                        )
-                    {
-                        12.
-                    } else {
-                        theme::SPACING
-                    }))
+                    .id(SharedString::from(face_id))
+                    .debug_selector(move || face_selector.clone())
+                    .min_h(px(min_h))
+                    .px(px(horizontal_pad))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .gap(px(8.))
+                    .gap(px(theme::SPACE_SM))
                     .relative()
                     .rounded(px(style.radius))
+                    .when(is_segmented, |view| {
+                        view.border_1().border_color(face_border)
+                    })
                     .when(!quiet && style.fill.alpha > 0.0, |view| {
                         view.bg(style.fill.color())
                     })
                     .text_color(rgb(style.ink))
+                    .when(
+                        matches!(kind, theme::ButtonKind::Primary | theme::ButtonKind::Stop),
+                        |view| view.font_weight(gpui::FontWeight::SEMIBOLD),
+                    )
                     .min_w_0()
                     .when(
                         session && self.data.stage != SessionStage::Presenting,
@@ -801,25 +860,37 @@ impl Presenter {
                         ))
                     })
                     .when_some(blank, |view, color| {
-                        // The swatch is this option's indicator slot; selection rings it.
+                        // Fixed 20px ring slot preserves zero width shift while keeping
+                        // both black and white 4px-radius swatches framed by control_edge.
                         let selected_id = id.clone();
+                        let swatch_id = id.clone();
                         view.child(
                             div()
-                                .size(px(14.))
+                                .size(px(20.))
                                 .flex_shrink_0()
-                                .rounded(px(3.))
-                                .bg(rgb(color))
-                                .when(!selected, |swatch| {
-                                    swatch
-                                        .border_1()
-                                        .border_color(self.material.control_edge_color(palette))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded(px(theme::CHECK_RADIUS + 2.))
+                                .border_2()
+                                .border_color(if selected {
+                                    rgb(palette.focus).into()
+                                } else {
+                                    gpui::transparent_black()
                                 })
-                                .when(selected, |swatch| {
-                                    swatch
-                                        .debug_selector(move || format!("{selected_id}-selected"))
-                                        .border_2()
-                                        .border_color(rgb(palette.focus))
-                                }),
+                                .when(selected, |ring| {
+                                    ring.debug_selector(move || format!("{selected_id}-selected"))
+                                })
+                                .child(
+                                    div()
+                                        .debug_selector(move || format!("{swatch_id}-swatch"))
+                                        .size(px(14.))
+                                        .flex_shrink_0()
+                                        .rounded(px(theme::CHECK_RADIUS))
+                                        .bg(rgb(color))
+                                        .border_1()
+                                        .border_color(self.material.control_edge_color(palette)),
+                                ),
                         )
                     })
                     .child(div().when(!session, |view| view.truncate()).child(label))
@@ -1002,17 +1073,18 @@ impl Presenter {
             )
     }
 
-    /// One `control` track holding the options of a segmented control. Each option's
-    /// 2px focus ring and gap give the 4px inset between track and selected segment.
+    /// One `control` track holding the options of a segmented control. Uses the
+    /// desktop container radius (`PANEL_RADIUS = 8px`) matching each child's outer
+    /// focus ring (`CONTROL_RADIUS + FOCUS_GAP = 8px`) with 6px inner segments.
     fn segmented(&self, p: Palette) -> Div {
         div()
             .flex()
             .items_center()
             .flex_wrap()
-            .rounded(px(theme::CONTROL / 2.
-                + theme::FOCUS_WIDTH
-                + theme::FOCUS_GAP))
+            .rounded(px(theme::PANEL_RADIUS))
             .bg(self.material.control_bg(p))
+            .border_1()
+            .border_color(self.material.hairline_color(p))
     }
 
     /// Shared L2 text tooltip builder for truncated filenames, paths and progress details.
@@ -1047,7 +1119,7 @@ impl Presenter {
         let identity = div()
             .flex()
             .items_center()
-            .gap(px(12.))
+            .gap(px(theme::SPACE_MD))
             // Keep the clock, stage and a visible filename target together when rows wrap.
             .min_w(px(if narrow { 0. } else { self.ui_text_size(220.) }))
             .flex_1()
@@ -1075,11 +1147,11 @@ impl Presenter {
                     .id("stage-label")
                     .debug_selector(|| "stage-label".into())
                     .flex_shrink_0()
-                    .min_h(px(24.))
-                    .px(px(8.))
+                    .min_h(px(theme::SPACE_XL))
+                    .px(px(theme::SPACE_SM))
                     .flex()
                     .items_center()
-                    .gap(px(6.))
+                    .gap(px(theme::SPACE_XS))
                     .rounded_full()
                     .bg(if stage == SessionStage::Presenting {
                         rgb(p.accent_wash)
@@ -1093,7 +1165,7 @@ impl Presenter {
                         div()
                             .id("stage-dot")
                             .debug_selector(|| "stage-dot".into())
-                            .size(px(8.))
+                            .size(px(theme::SPACE_SM))
                             .flex_shrink_0()
                             .rounded_full()
                             .bg(rgb(stage_dot(stage, p))),
@@ -1109,36 +1181,18 @@ impl Presenter {
             .child(self.timer_panel(p, window));
         // Equal flexible sides keep the timer centered on the window until one
         // side's content no longer fits; actions never shrink below content.
-        let mut actions = div()
-            .id("presenter-actions")
-            .debug_selector(|| "presenter-actions".into())
+        let mut utility_group = div()
+            .id("presenter-utility-group")
+            .debug_selector(|| "presenter-utility-group".into())
             .flex()
             .items_center()
-            .justify_end()
-            .gap(px(8.))
-            .when(narrow, |view| view.w_full().flex_wrap())
-            .when(!narrow, |view| view.flex_1())
-            // Layout & navigation needs a mapped document session.
-            .when(!self.data.workbench.steps.is_empty(), |view| {
-                view.child(self.button(
-                    "document-options".into(),
-                    l.text("wb-document").into(),
-                    !busy,
-                    false,
-                    Intent::Document,
-                    p,
-                ))
-                .child(
-                    div()
-                        .id("presenter-actions-divider")
-                        .w(px(1.))
-                        .h(px(24.))
-                        .flex_shrink_0()
-                        .bg(self.material.hairline_color(p)),
-                )
-            });
+            .when(narrow, |view| view.flex_wrap())
+            .rounded(px(theme::PANEL_RADIUS))
+            .bg(self.material.control_bg(p))
+            .border_1()
+            .border_color(self.material.hairline_color(p));
         if stage == SessionStage::Presenting {
-            actions = actions.child(self.button(
+            utility_group = utility_group.child(self.button(
                 "more".into(),
                 l.text("more").into(),
                 !busy,
@@ -1147,7 +1201,7 @@ impl Presenter {
                 p,
             ));
         } else if stage != SessionStage::Idle {
-            actions = actions.child(self.button(
+            utility_group = utility_group.child(self.button(
                 "home".into(),
                 l.text("home").into(),
                 !busy,
@@ -1156,7 +1210,7 @@ impl Presenter {
                 p,
             ));
         }
-        actions = actions
+        utility_group = utility_group
             .when(stage != SessionStage::Presenting, |view| {
                 view.child(self.button(
                     "open".into(),
@@ -1183,24 +1237,54 @@ impl Presenter {
                 Intent::Displays,
                 p,
             ));
+        let actions = div()
+            .id("presenter-actions")
+            .debug_selector(|| "presenter-actions".into())
+            .flex()
+            .items_center()
+            .justify_end()
+            .gap(px(theme::SPACE_SM))
+            .when(narrow, |view| view.w_full().flex_wrap())
+            .when(!narrow, |view| view.flex_1())
+            // Layout & navigation needs a mapped document session.
+            .when(!self.data.workbench.steps.is_empty(), |view| {
+                view.child(self.button(
+                    "document-options".into(),
+                    l.text("wb-document").into(),
+                    !busy,
+                    false,
+                    Intent::Document,
+                    p,
+                ))
+                .child(
+                    div()
+                        .id("presenter-actions-divider")
+                        .debug_selector(|| "presenter-actions-divider".into())
+                        .w(px(1.))
+                        .h(px(theme::SPACE_XL))
+                        .flex_shrink_0()
+                        .bg(self.material.hairline_color(p)),
+                )
+            })
+            .child(utility_group);
         let mut bar = div()
             .id("presenter-bar")
             .debug_selector(|| "presenter-bar".into())
-            .px(px(12.))
+            .px(px(theme::SPACE_MD))
             .pt(px(if stage == SessionStage::Presenting {
                 0.
             } else {
-                8.
+                theme::SPACE_SM
             }))
             .pb(px(if stage == SessionStage::Presenting {
                 0.
             } else {
-                8.
+                theme::SPACE_SM
             }))
             .flex()
             .when(!narrow, |bar| bar.flex_wrap())
             .items_center()
-            .gap(px(8.));
+            .gap(px(theme::SPACE_SM));
         if narrow {
             bar = bar
                 .flex_col()
@@ -1404,7 +1488,13 @@ impl Render for Presenter {
         let shell_warnings = self.data.shell_warnings.clone();
         let dirty = self.data.dirty;
         let save_error = self.data.save_error.clone();
-        let title = titlebar::presenter_window_title(stage, &filename, stage_label);
+        let modal_label = modal.as_ref().map(|modal| match modal {
+            Modal::Settings => l.text("settings"),
+            Modal::Displays(_) => l.text("displays"),
+            Modal::Crop => l.text("crop-title"),
+        });
+        let title = titlebar::presenter_window_title(stage, modal_label, &filename, stage_label);
+        let visible_title = titlebar::visible_titlebar_text(stage, modal.is_some());
         window.set_window_title(&title);
         let titlebar_platform = titlebar::TitlebarPlatform::current();
         let titlebar_layout = titlebar::TitlebarLayout::resolve(
@@ -1418,6 +1508,7 @@ impl Render for Presenter {
             let active = window.is_window_active();
             *self.rendered_titlebar.borrow_mut() = Some(titlebar::TitlebarProbe {
                 title: title.clone(),
+                visible_title: visible_title.map(str::to_owned),
                 active,
                 colors: titlebar::TitlebarColors::resolve(p, active),
                 layout: titlebar_layout,
@@ -1624,7 +1715,13 @@ impl Render for Presenter {
                 .size_full(),
             )
             .when(titlebar_visible, |view| {
-                view.child(self.titlebar(titlebar_platform, titlebar_layout, p, &title, window))
+                view.child(self.titlebar(
+                    titlebar_platform,
+                    titlebar_layout,
+                    p,
+                    visible_title,
+                    window,
+                ))
             })
             .capture_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
                 if this.crop_key(event, window, cx)

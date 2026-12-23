@@ -484,6 +484,19 @@ impl Shell {
             .map(|e| e.localized(self.locale))
     }
 
+    /// True when Start is blocked specifically because no audience display is
+    /// assigned or available (rather than loading/confirming or watcher failure).
+    pub(crate) fn start_blocked_by_missing_audience(&self) -> bool {
+        self.state.stage() == SessionStage::Ready
+            && !self.busy()
+            && !self.watcher_failed()
+            && self.mapped.is_ok()
+            && matches!(
+                policy::start_target(&self.monitors, &self.settings.settings.display),
+                Err(policy::ShellError::NoAudience)
+            )
+    }
+
     pub(crate) fn monitor_error_text(&self) -> Option<String> {
         self.monitor_error
             .as_ref()
@@ -4296,6 +4309,7 @@ mod tests {
     include!("shell/crop_gate_tests.rs");
     include!("shell/crop_view_tests.rs");
     include!("shell/titlebar_tests.rs");
+    include!("shell/bars_layout_tests.rs");
 
     fn headless_shell(
         cx: &mut TestAppContext,
@@ -7803,6 +7817,13 @@ mod tests {
             assert!(same_row(start.center().y, next.center().y));
             assert!(same_row(next.center().y, progress.center().y));
             assert!(progress.origin.y > title.bottom());
+            let start_face = visual.debug_bounds("start-face").unwrap();
+            let previous_face = visual.debug_bounds("previous-face").unwrap();
+            assert!((f32::from(start_face.size.height) - crate::theme::CONTROL).abs() <= 1.0);
+            assert!(
+                (f32::from(start_face.size.height) - f32::from(previous_face.size.height)).abs()
+                    <= 1.0
+            );
             assert!(start.size.height >= px(crate::theme::SESSION_CONTROL));
             assert!(visual.debug_bounds("stop").is_none());
             let notes = visual.debug_bounds("notes-panel").unwrap();

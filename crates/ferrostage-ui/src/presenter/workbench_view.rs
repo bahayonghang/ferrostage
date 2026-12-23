@@ -618,12 +618,15 @@ impl Presenter {
                 .flex_shrink_0()
                 .flex()
                 .items_center()
-                .gap(px(6.))
-                .px(px(8.))
-                .py(px(3.))
+                .gap(px(theme::SPACE_XS))
+                .px(px(theme::SPACE_SM))
+                .py(px(theme::SPACE_XS))
                 .rounded(px(theme::READOUT_RADIUS))
                 .bg(self.material.well_bg(p))
+                .border_1()
+                .border_color(self.material.hairline_color(p))
                 .font(self.data.typography.numeric_font())
+                .font_weight(gpui::FontWeight::NORMAL)
                 .text_size(px(self.data.typography.size(14.)))
                 .text_color(rgb(p.muted))
                 .child(
@@ -760,19 +763,26 @@ impl Presenter {
             (_, TimerPhase::Running) => p.accent_text,
             _ => p.ink,
         };
+        let readout_border = p
+            .sheet_edge
+            .resolve(p.window_bg, self.material.is_glass())
+            .color();
         let readout = div()
             .id("timer-readout")
+            .debug_selector(|| "timer-readout".into())
             .accessibility_id("presenter-timer")
             .role(Role::Timer)
             .aria_label(accessible)
             .flex_shrink_0()
-            .px(px(10.))
-            .py(px(2.))
+            .px(px(theme::SPACE_MD))
+            .py(px(theme::SPACE_XS))
             .flex()
             .items_center()
-            .gap(px(8.))
+            .gap(px(theme::SPACE_SM))
             .rounded(px(theme::READOUT_RADIUS))
             .bg(self.material.readout(p))
+            .border_1()
+            .border_color(readout_border)
             .child(Self::timer_mark(data.phase, warning, p))
             .child(
                 div()
@@ -786,7 +796,7 @@ impl Presenter {
                             .debug_selector(|| "presenter-timer-label".into())
                             .font_weight(gpui::FontWeight::NORMAL)
                             .text_size(px(self.ui_text_size(12.)))
-                            .line_height(px(self.ui_text_size(15.)))
+                            .line_height(px(self.ui_text_size(16.)))
                             .text_color(rgb(p.muted))
                             .child(label),
                     )
@@ -810,13 +820,13 @@ impl Presenter {
             .flex_wrap()
             .justify_center()
             .items_center()
-            .gap(px(4.))
+            .gap(px(theme::SPACE_SM))
             .child(readout)
             .when(presenting, |v| {
                 v.child(
-                    div()
-                        .flex()
-                        .items_center()
+                    self.segmented(p)
+                        .id("timer-controls")
+                        .debug_selector(|| "timer-controls".into())
                         .child(
                             self.button(
                                 "timer-pause".into(),
@@ -952,9 +962,28 @@ impl Presenter {
         .into_any_element()
     }
 
+    /// Shared bottom-bar button face minimum height: strictly 44px at default font
+    /// scale across all three states, expanding uniformly when UI font size grows so
+    /// 2-line resumable labels and progress readouts never clip or skew row alignment.
+    fn bottom_bar_face_height(&self, resumable: bool, has_steps: bool) -> f32 {
+        let mut min_h = theme::CONTROL;
+        let single_line = (self.ui_text_size(18.) + theme::SPACE_SM).ceil();
+        min_h = min_h.max(single_line);
+        if has_steps {
+            let progress = (self.ui_text_size(32.) + theme::SPACE_SM).ceil();
+            min_h = min_h.max(progress);
+        }
+        if resumable {
+            let two_line =
+                (self.ui_text_size(18.) + self.ui_text_size(16.) + theme::SPACE_SM).ceil();
+            min_h = min_h.max(two_line);
+        }
+        min_h
+    }
+
     /// Ready after an interrupted session: joined Resume (primary) and Restart
     /// segments in place of the single Start button.
-    fn session_split(&self, time: &str, p: Palette) -> gpui::AnyElement {
+    fn session_split(&self, time: &str, p: Palette, face_min_h: f32) -> gpui::AnyElement {
         use crate::shell::StartTimer;
         let l = self.locale;
         let enabled = self.data.start_reason.is_none() && !self.data.busy;
@@ -1010,14 +1039,18 @@ impl Presenter {
                 (false, _) => style.ink,
             };
             let radius = px(style.radius);
+            let face_id = format!("{id}-face");
+            let face_selector = face_id.clone();
             let face = div()
-                .id(SharedString::from(format!("{id}-face")))
-                .min_h(px(theme::SESSION_CONTROL))
+                .id(SharedString::from(face_id))
+                .debug_selector(move || face_selector.clone())
+                .min_h(px(face_min_h))
                 .min_w(px(self.data.typography.size(width)))
-                .px(px(12.))
+                .px(px(theme::SPACE_MD))
+                .py(px(theme::SPACE_XS))
                 .flex()
                 .items_center()
-                .gap(px(8.))
+                .gap(px(theme::SPACE_SM))
                 .relative()
                 .bg(style.fill.color())
                 .text_color(rgb(style.ink))
@@ -1036,13 +1069,18 @@ impl Presenter {
                             div()
                                 .font_weight(gpui::FontWeight::SEMIBOLD)
                                 .text_size(px(self.data.typography.size(14.)))
+                                .line_height(px(self.ui_text_size(18.)))
+                                .whitespace_nowrap()
                                 .child(label),
                         )
                         .child(
                             div()
                                 .id(SharedString::from(format!("{id}-detail")))
                                 .debug_selector(move || format!("{id}-detail"))
+                                .font_weight(gpui::FontWeight::NORMAL)
                                 .text_size(px(self.data.typography.size(12.)))
+                                .line_height(px(self.ui_text_size(16.)))
+                                .whitespace_nowrap()
                                 .text_color(rgb(detail_ink))
                                 .child(detail),
                         ),
@@ -1069,6 +1107,20 @@ impl Presenter {
             .resumable
             .clone()
             .filter(|_| !presenting);
+        let face_min_h = self.bottom_bar_face_height(resumable.is_some(), has_steps);
+        let bar_button = |id: &str, label: String, enabled: bool, primary: bool, intent: Intent| {
+            self.button_with_options(
+                id.into(),
+                label,
+                ButtonOptions {
+                    enabled,
+                    primary,
+                    min_h: face_min_h,
+                },
+                intent,
+                p,
+            )
+        };
         let mut navigation = div()
             .id("session-navigation")
             .debug_selector(|| "session-navigation".into())
@@ -1077,44 +1129,40 @@ impl Presenter {
             .flex_wrap()
             .max_w_full()
             .flex_shrink_0()
-            .gap(px(4.));
+            .gap(px(theme::SPACE_XS));
         navigation = if let Some(time) = resumable {
-            navigation.child(self.session_split(&time, p))
+            navigation.child(self.session_split(&time, p, face_min_h))
         } else {
-            navigation.child(
-                self.button(
-                    if presenting { "stop" } else { "start" }.into(),
-                    self.locale
-                        .text(if presenting {
-                            "stop"
-                        } else if self.data.busy {
-                            "preparing"
-                        } else {
-                            "start"
-                        })
-                        .into(),
-                    presenting || (self.data.start_reason.is_none() && !self.data.busy),
-                    true,
-                    if presenting {
-                        Intent::Stop
+            navigation.child(bar_button(
+                if presenting { "stop" } else { "start" },
+                self.locale
+                    .text(if presenting {
+                        "stop"
+                    } else if self.data.busy {
+                        "preparing"
                     } else {
-                        Intent::Start
-                    },
-                    p,
-                ),
-            )
+                        "start"
+                    })
+                    .into(),
+                presenting || (self.data.start_reason.is_none() && !self.data.busy),
+                true,
+                if presenting {
+                    Intent::Stop
+                } else {
+                    Intent::Start
+                },
+            ))
         };
         if !presenting {
             navigation = navigation.child(
-                self.button(
-                    "start-mode".into(),
+                bar_button(
+                    "start-mode",
                     self.locale
                         .text(super::start_mode::label(self.data.start_mode))
                         .into(),
                     !self.data.busy,
                     false,
                     Intent::StartModeMenu,
-                    p,
                 )
                 .aria_label(
                     self.locale.format(
@@ -1130,13 +1178,12 @@ impl Presenter {
             );
         }
         if has_steps {
-            navigation = navigation.child(self.button(
-                "previous".into(),
+            navigation = navigation.child(bar_button(
+                "previous",
                 self.locale.text("wb-previous").into(),
                 true,
                 false,
                 Intent::Previous,
-                p,
             ));
             let detail = self.data.workbench.progress.clone();
             let hover_bg = self.material.control_hover_bg(p);
@@ -1162,13 +1209,15 @@ impl Presenter {
                 .child(
                     div()
                         .id("workbench-progress-face")
-                        .min_h(px(theme::CONTROL))
-                        .px(px(12.))
+                        .debug_selector(|| "workbench-progress-face".into())
+                        .min_h(px(face_min_h))
+                        .px(px(theme::SPACE_MD))
+                        .py(px(theme::SPACE_XS))
                         .flex()
                         .items_center()
-                        .gap(px(8.))
+                        .gap(px(theme::SPACE_SM))
                         .relative()
-                        .rounded_full()
+                        .rounded(px(theme::CONTROL_RADIUS))
                         .bg(self.material.control_bg(p))
                         .text_size(px(self.data.typography.size(14.)))
                         .text_color(rgb(p.body))
@@ -1206,32 +1255,29 @@ impl Presenter {
                         .child(Self::chevron(false, p.muted, "progress-chevron".into())),
                 ),
             );
-            navigation = navigation.child(self.button(
-                "next".into(),
+            navigation = navigation.child(bar_button(
+                "next",
                 self.locale.text("wb-next").into(),
                 true,
                 false,
                 Intent::Next,
-                p,
             ));
         }
         if let Some(label) = &self.data.workbench.return_label {
             navigation = navigation
-                .child(self.button(
-                    "return-position".into(),
+                .child(bar_button(
+                    "return-position",
                     label.clone(),
                     !self.data.busy,
                     false,
                     Intent::ReturnPosition,
-                    p,
                 ))
-                .child(self.button(
-                    "clear-return-position".into(),
+                .child(bar_button(
+                    "clear-return-position",
                     self.locale.text("wb-return-clear").into(),
                     !self.data.busy,
                     false,
                     Intent::ClearReturnPosition,
-                    p,
                 ));
         }
         let mut strip = div()
@@ -1240,25 +1286,22 @@ impl Presenter {
             .flex()
             .items_center()
             .flex_wrap()
-            .gap(px(12.))
+            .gap(px(theme::SPACE_MD))
             .child(navigation)
             .when(self.data.workbench.timed, |view| {
-                view.child(
-                    self.button(
-                        "automatic-playback".into(),
-                        self.locale
-                            .text(if self.data.workbench.autoplay_paused {
-                                "wb-auto-resume"
-                            } else {
-                                "wb-auto-pause"
-                            })
-                            .into(),
-                        presenting && !self.data.busy,
-                        false,
-                        Intent::ToggleAutoplay,
-                        p,
-                    ),
-                )
+                view.child(bar_button(
+                    "automatic-playback",
+                    self.locale
+                        .text(if self.data.workbench.autoplay_paused {
+                            "wb-auto-resume"
+                        } else {
+                            "wb-auto-pause"
+                        })
+                        .into(),
+                    presenting && !self.data.busy,
+                    false,
+                    Intent::ToggleAutoplay,
+                ))
             });
         if has_steps {
             let mut blanking = self
@@ -1269,13 +1312,12 @@ impl Presenter {
                 ("black", "wb-black", Intent::Black),
                 ("white", "wb-white", Intent::White),
             ] {
-                blanking = blanking.child(self.button(
-                    id.into(),
+                blanking = blanking.child(bar_button(
+                    id,
                     self.locale.text(label).into(),
                     true,
                     false,
                     intent,
-                    p,
                 ));
             }
             let mut tools = self
@@ -1291,41 +1333,37 @@ impl Presenter {
                 if presenting && tool != Tool::Laser {
                     continue;
                 }
-                tools = tools.child(self.button(
-                    id.into(),
+                tools = tools.child(bar_button(
+                    id,
                     self.locale.text(label).into(),
                     true,
                     self.data.workbench.tool == tool,
                     Intent::Tool(tool),
-                    p,
                 ));
             }
             if presenting {
-                tools = tools.child(self.button(
-                    "drawing-tools".into(),
+                tools = tools.child(bar_button(
+                    "drawing-tools",
                     self.locale.text("wb-drawing-tools").into(),
                     !self.data.busy,
                     false,
                     Intent::PresenterMenu(true),
-                    p,
                 ));
             }
-            let secondary =
-                div()
-                    .flex()
-                    .items_center()
-                    .flex_wrap()
-                    .gap(px(4.))
-                    .when(!presenting, |view| {
-                        view.child(self.button(
-                            "clear-strokes".into(),
-                            self.locale.text("wb-clear").into(),
-                            true,
-                            false,
-                            Intent::Core(Command::ClearStrokes),
-                            p,
-                        ))
-                    });
+            let secondary = div()
+                .flex()
+                .items_center()
+                .flex_wrap()
+                .gap(px(theme::SPACE_XS))
+                .when(!presenting, |view| {
+                    view.child(bar_button(
+                        "clear-strokes",
+                        self.locale.text("wb-clear").into(),
+                        true,
+                        false,
+                        Intent::Core(Command::ClearStrokes),
+                    ))
+                });
             strip = strip.child(blanking).child(tools).child(secondary);
         }
         self.material
@@ -1333,12 +1371,12 @@ impl Presenter {
             .id("presenter-bottom-bar")
             .debug_selector(|| "presenter-bottom-bar".into())
             .relative()
-            .px(px(12.))
-            .py(px(4.))
+            .px(px(theme::SPACE_MD))
+            .py(px(theme::SPACE_XS))
             .flex_shrink_0()
             .flex()
             .flex_col()
-            .gap(px(4.))
+            .gap(px(theme::SPACE_XS))
             .child(strip)
             .when_some(
                 if presenting {
@@ -1347,14 +1385,86 @@ impl Presenter {
                     self.data.start_reason.clone()
                 },
                 |view, reason| {
+                    let shortcut_enabled = !self.data.busy;
+                    let shortcut_style = p.button(
+                        theme::ButtonKind::Utility,
+                        shortcut_enabled,
+                        false,
+                        self.material.is_glass(),
+                    );
+                    let shortcut_label = self.locale.text("displays").to_string();
+                    let shortcut_tab_stop = shortcut_enabled
+                        && self.data.utility_menu.is_none()
+                        && self.data.browser.is_none()
+                        && self.data.layout_menu.is_none()
+                        && !self.data.start_menu;
                     view.child(
                         div()
-                            .id("start-reason")
-                            .debug_selector(|| "start-reason".into())
-                            .pl(px(4.))
-                            .text_size(px(self.data.typography.size(12.)))
-                            .text_color(rgb(p.muted))
-                            .child(reason),
+                            .id("start-reason-row")
+                            .debug_selector(|| "start-reason-row".into())
+                            .pl(px(theme::SPACE_XS))
+                            .flex()
+                            .items_center()
+                            .flex_wrap()
+                            .gap(px(theme::SPACE_SM))
+                            .child(
+                                div()
+                                    .id("start-reason")
+                                    .debug_selector(|| "start-reason".into())
+                                    .text_size(px(self.data.typography.size(12.)))
+                                    .text_color(rgb(p.muted))
+                                    .child(reason),
+                            )
+                            .when(self.data.start_needs_displays, |row| {
+                                row.child(
+                                    self.activation_target(
+                                        "bottom-bar-displays-shortcut".into(),
+                                        shortcut_label.clone(),
+                                        shortcut_enabled,
+                                        Intent::Displays,
+                                        p,
+                                    )
+                                    .track_focus(
+                                        &self
+                                            .displays_shortcut_focus
+                                            .clone()
+                                            .tab_stop(shortcut_tab_stop),
+                                    )
+                                    .rounded(px(theme::CONTROL_RADIUS + theme::FOCUS_GAP))
+                                    .child(
+                                        div()
+                                            .id("bottom-bar-displays-shortcut-face")
+                                            .debug_selector(|| {
+                                                "bottom-bar-displays-shortcut-face".into()
+                                            })
+                                            .min_h(px(theme::SPACE_XXL))
+                                            .px(px(theme::SPACE_MD))
+                                            .py(px(theme::SPACE_XS))
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .relative()
+                                            .rounded(px(theme::CONTROL_RADIUS))
+                                            .bg(shortcut_style.fill.color())
+                                            .border_1()
+                                            .border_color(self.material.control_edge_color(p))
+                                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                                            .text_size(px(self.data.typography.size(12.)))
+                                            .text_color(rgb(p.accent_text))
+                                            .when(shortcut_enabled, |face| {
+                                                face.hover(move |state| {
+                                                    state.bg(shortcut_style.hover.color())
+                                                })
+                                                .active(move |state| {
+                                                    state
+                                                        .bg(shortcut_style.pressed.color())
+                                                        .top(px(1.))
+                                                })
+                                            })
+                                            .child(shortcut_label),
+                                    ),
+                                )
+                            }),
                     )
                 },
             )
@@ -1368,9 +1478,9 @@ impl Presenter {
                             .debug_selector(|| "progress-detail".into())
                             .absolute()
                             .bottom(gpui::relative(1.))
-                            .left(px(16.))
+                            .left(px(theme::SPACE_LG))
                             .max_w_full()
-                            .p(px(12.))
+                            .p(px(theme::SPACE_MD))
                             .text_size(px(self.data.typography.size(12.)))
                             .text_color(rgb(p.muted))
                             .child(self.data.workbench.progress.clone()),

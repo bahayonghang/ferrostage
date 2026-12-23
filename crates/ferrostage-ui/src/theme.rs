@@ -27,15 +27,15 @@ pub const RADIUS: f32 = CONTROL_RADIUS;
 pub const WELL_RADIUS: f32 = CONTROL_RADIUS;
 /// Non-interactive wall clock and presentation time surfaces.
 pub const READOUT_RADIUS: f32 = CONTROL_RADIUS;
-pub const READOUT_TOP_ALPHA: f32 = 0.32;
-pub const READOUT_BASE_ALPHA: f32 = 0.04;
+pub const READOUT_TOP_ALPHA: f32 = 0.40;
+pub const READOUT_BASE_ALPHA: f32 = 0.12;
 /// Explicit pill exceptions only: status badges (`stage-label`), status/indicator
 /// dots, and the 3px left selection indicator bar.
 pub const PILL_RADIUS: f32 = 999.0;
 pub const SPACING: f32 = SPACE_LG;
 
-pub const SESSION_CONTROL: f32 = 56.;
-pub const SESSION_ICON: f32 = 26.;
+pub const SESSION_CONTROL: f32 = CONTROL;
+pub const SESSION_ICON: f32 = 20.;
 pub const SESSION_WIDTH: f32 = 208.;
 /// Minimum Restart segment width beside Resume at default text size.
 pub const RESTART_WIDTH: f32 = 144.;
@@ -1302,6 +1302,49 @@ mod tests {
                 p.well.resolve(p.sheet_solid, false),
                 Tint::opaque(p.well.composite_over(p.sheet_solid))
             );
+        }
+    }
+
+    #[test]
+    fn session_control_matches_44px_control_and_blank_swatches_keep_contrast_across_six_groups() {
+        assert_eq!(SESSION_CONTROL, CONTROL);
+        assert_eq!(SESSION_CONTROL, 44.0);
+        assert_eq!(CHECK_RADIUS, 4.0);
+        assert_eq!(CONTROL_RADIUS, 6.0);
+        assert_eq!(PANEL_RADIUS, 8.0);
+
+        for (name, p) in ALL_PALETTES {
+            let track = p.control.composite_over(p.sheet_solid);
+            for (surface_name, surface) in [("track", track), ("segment", p.segment)] {
+                let border_color = p.control_edge.composite_over(surface);
+                // Black swatch (#000000) never vanishes into Dark/OLED tracks or selected segments.
+                assert!(
+                    contrast(border_color, 0x000000) >= 3.0,
+                    "{name} black swatch edge ({border_color:06x}) on {surface_name}"
+                );
+                assert!(
+                    contrast(border_color, surface) >= 3.0,
+                    "{name} swatch edge ({border_color:06x}) vs {surface_name} ({surface:06x})"
+                );
+                // White swatch (#FFFFFF) stays clearly framed on Light and pops directly on Dark/OLED.
+                if p.is_dark {
+                    assert!(
+                        contrast(0xFFFFFF, surface) >= 3.0,
+                        "{name} white swatch on {surface_name} ({surface:06x})"
+                    );
+                } else {
+                    assert!(
+                        contrast(border_color, 0xFFFFFF) >= 3.0,
+                        "{name} white swatch edge ({border_color:06x}) on {surface_name}"
+                    );
+                }
+                // Selected focus ring around the swatch meets non-text 3:1 against track & segment.
+                assert!(
+                    contrast(p.focus, surface) >= 3.0,
+                    "{name} swatch selection ring ({:06x}) on {surface_name} ({surface:06x})",
+                    p.focus
+                );
+            }
         }
     }
 }

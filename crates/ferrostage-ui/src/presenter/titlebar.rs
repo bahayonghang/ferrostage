@@ -98,7 +98,10 @@ impl TitlebarColors {
 #[cfg(all(test, feature = "test-support"))]
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TitlebarProbe {
+    /// Native OS window title set via `window.set_window_title(...)` for taskbar and Alt+Tab.
     pub title: String,
+    /// Visible text rendered inside the integrated titlebar (`None` on Idle Home).
+    pub visible_title: Option<String>,
     pub active: bool,
     pub colors: TitlebarColors,
     pub layout: TitlebarLayout,
@@ -115,13 +118,30 @@ enum CaptionIcon {
 
 pub(crate) fn presenter_window_title(
     stage: SessionStage,
+    modal_label: Option<&str>,
     filename: &str,
     stage_label: &str,
 ) -> String {
     if stage == SessionStage::Idle {
-        "FerroStage".into()
+        if let Some(modal) = modal_label {
+            format!("{modal} — FerroStage")
+        } else {
+            "FerroStage".into()
+        }
     } else {
         format!("{filename} — {stage_label} — FerroStage")
+    }
+}
+
+/// Visible integrated titlebar text decoupled from the native OS window title:
+/// Idle Home leaves an empty drag strip so the Home view's brand heading is unique;
+/// Workbench and modals show only the concise `"FerroStage"` identity without
+/// repeating filenames, stage badges, or modal page titles.
+pub(crate) fn visible_titlebar_text(stage: SessionStage, has_modal: bool) -> Option<&'static str> {
+    if stage == SessionStage::Idle && !has_modal {
+        None
+    } else {
+        Some("FerroStage")
     }
 }
 
@@ -184,7 +204,7 @@ impl Presenter {
         platform: TitlebarPlatform,
         layout: TitlebarLayout,
         p: Palette,
-        title: &str,
+        visible_title: Option<&str>,
         window: &Window,
     ) -> gpui::AnyElement {
         let l = self.locale;
@@ -201,20 +221,26 @@ impl Presenter {
             .h_full()
             .flex()
             .items_center()
-            .pl(px(if layout.leading_inset > 0. { 0. } else { 12. }))
-            .pr(px(12.))
+            .pl(px(if layout.leading_inset > 0. {
+                0.
+            } else {
+                theme::SPACE_MD
+            }))
+            .pr(px(theme::SPACE_MD))
             .window_control_area(WindowControlArea::Drag)
-            .child(
-                div()
-                    .id("titlebar-title")
-                    .debug_selector(|| "titlebar-title".into())
-                    .min_w_0()
-                    .truncate()
-                    .text_size(px(12.))
-                    .font_weight(gpui::FontWeight::NORMAL)
-                    .text_color(rgb(colors.title_ink))
-                    .child(title.to_string()),
-            );
+            .when_some(visible_title, |drag, title| {
+                drag.child(
+                    div()
+                        .id("titlebar-title")
+                        .debug_selector(|| "titlebar-title".into())
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(12.))
+                        .font_weight(gpui::FontWeight::NORMAL)
+                        .text_color(rgb(colors.title_ink))
+                        .child(title.to_string()),
+                )
+            });
         if !layout.native_hit_test_controls {
             drag = drag
                 .on_mouse_down(gpui::MouseButton::Left, move |event, window, _| {
@@ -364,18 +390,62 @@ mod tests {
     use gpui::Tiling;
 
     #[test]
-    fn titlebar_window_title_matches_session_stage() {
+    fn titlebar_window_title_matches_session_stage_and_deduplicates_visible_text() {
         assert_eq!(
-            presenter_window_title(SessionStage::Idle, "FerroStage", "未打开文档"),
+            presenter_window_title(SessionStage::Idle, None, "FerroStage", "未打开文档"),
             "FerroStage"
         );
         assert_eq!(
-            presenter_window_title(SessionStage::Ready, "talk.pdf", "Ready"),
+            presenter_window_title(
+                SessionStage::Idle,
+                Some("Settings"),
+                "FerroStage",
+                "No document"
+            ),
+            "Settings — FerroStage"
+        );
+        assert_eq!(
+            presenter_window_title(
+                SessionStage::Idle,
+                Some("显示器设置"),
+                "FerroStage",
+                "未打开文档"
+            ),
+            "显示器设置 — FerroStage"
+        );
+        assert_eq!(
+            presenter_window_title(SessionStage::Ready, None, "talk.pdf", "Ready"),
             "talk.pdf — Ready — FerroStage"
         );
         assert_eq!(
-            presenter_window_title(SessionStage::Presenting, "talk.pdf", "演示中"),
+            presenter_window_title(SessionStage::Ready, Some("Settings"), "talk.pdf", "Ready"),
+            "talk.pdf — Ready — FerroStage"
+        );
+        assert_eq!(
+            presenter_window_title(SessionStage::Presenting, None, "talk.pdf", "演示中"),
             "talk.pdf — 演示中 — FerroStage"
+        );
+
+        assert_eq!(visible_titlebar_text(SessionStage::Idle, false), None);
+        assert_eq!(
+            visible_titlebar_text(SessionStage::Idle, true),
+            Some("FerroStage")
+        );
+        assert_eq!(
+            visible_titlebar_text(SessionStage::Ready, false),
+            Some("FerroStage")
+        );
+        assert_eq!(
+            visible_titlebar_text(SessionStage::Ready, true),
+            Some("FerroStage")
+        );
+        assert_eq!(
+            visible_titlebar_text(SessionStage::Presenting, false),
+            Some("FerroStage")
+        );
+        assert_eq!(
+            visible_titlebar_text(SessionStage::Presenting, true),
+            Some("FerroStage")
         );
     }
 

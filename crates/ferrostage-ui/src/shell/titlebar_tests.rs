@@ -6,30 +6,55 @@ fn titlebar_renders_across_idle_settings_ready_and_presenting_with_synced_title(
     redraw(handle, cx);
 
     let presenter = handle.downcast::<Presenter>().unwrap();
-    let assert_titlebar = |cx: &mut TestAppContext, expected_title: &str| {
+    let assert_titlebar = |cx: &mut TestAppContext,
+                           expected_window_title: &str,
+                           expected_visible_title: Option<&str>| {
         redraw(handle, cx);
         let mut visual = gpui::VisualTestContext::from_window(handle, cx);
         let bar = visual
             .debug_bounds("presenter-titlebar")
             .expect("presenter titlebar rendered");
-        let title_bounds = visual
-            .debug_bounds("titlebar-title")
-            .expect("titlebar title rendered");
+        let drag = visual
+            .debug_bounds("titlebar-drag")
+            .expect("titlebar drag strip rendered");
         assert!((f32::from(bar.size.height) - crate::theme::TITLEBAR_HEIGHT).abs() < 0.5);
-        assert!(bar.contains(&title_bounds.center()));
+        assert!(bar.contains(&drag.center()));
+        match expected_visible_title {
+            Some(_) => {
+                let title_bounds = visual
+                    .debug_bounds("titlebar-title")
+                    .expect("visible titlebar text rendered");
+                assert!(bar.contains(&title_bounds.center()));
+            }
+            None => {
+                assert!(
+                    visual.debug_bounds("titlebar-title").is_none(),
+                    "Idle Home must leave visible titlebar drag strip without duplicate brand text"
+                );
+            }
+        }
+        assert_eq!(visual.window_title(), Some(expected_window_title.into()));
         let probe = presenter
             .read_with(cx, |view, _| view.titlebar_probe().unwrap())
             .unwrap();
-        assert_eq!(probe.title, expected_title);
+        assert_eq!(probe.title, expected_window_title);
+        assert_eq!(
+            probe.visible_title.as_deref(),
+            expected_visible_title,
+            "visible titlebar text must deduplicate filename/stage/modal titles"
+        );
     };
 
-    assert_titlebar(cx, "FerroStage");
+    assert_titlebar(cx, "FerroStage", None);
 
     shell.update(cx, |shell, cx| {
         shell.modal = Some(Modal::Settings);
         cx.notify();
     });
-    assert_titlebar(cx, "FerroStage");
+    let settings_expected = shell.read_with(cx, |shell, _| {
+        format!("{} — FerroStage", shell.locale.text("settings"))
+    });
+    assert_titlebar(cx, &settings_expected, Some("FerroStage"));
     {
         let mut visual = gpui::VisualTestContext::from_window(handle, cx);
         let bar = visual.debug_bounds("presenter-titlebar").unwrap();
@@ -43,7 +68,10 @@ fn titlebar_renders_across_idle_settings_ready_and_presenting_with_synced_title(
         shell.modal = Some(Modal::Displays(shell.preferences.display.clone().unwrap()));
         cx.notify();
     });
-    assert_titlebar(cx, "FerroStage");
+    let displays_expected = shell.read_with(cx, |shell, _| {
+        format!("{} — FerroStage", shell.locale.text("displays"))
+    });
+    assert_titlebar(cx, &displays_expected, Some("FerroStage"));
 
     shell.update(cx, |shell, cx| {
         shell.modal = None;
@@ -54,7 +82,7 @@ fn titlebar_renders_across_idle_settings_ready_and_presenting_with_synced_title(
     let ready_expected = shell.read_with(cx, |shell, _| {
         format!("talk.pdf — {} — FerroStage", shell.locale.text("stage-ready"))
     });
-    assert_titlebar(cx, &ready_expected);
+    assert_titlebar(cx, &ready_expected, Some("FerroStage"));
 
     let (crop_shell, crop_handle) = workbench_fixture(cx);
     crop_shell.update(cx, |shell, cx| {
@@ -66,7 +94,18 @@ fn titlebar_renders_across_idle_settings_ready_and_presenting_with_synced_title(
     {
         let mut visual = gpui::VisualTestContext::from_window(crop_handle, cx);
         assert!(visual.debug_bounds("presenter-titlebar").is_some());
+        assert!(visual.debug_bounds("titlebar-title").is_some());
         assert!(visual.debug_bounds("crop-panel").is_some());
+        let crop_probe = crop_handle
+            .downcast::<Presenter>()
+            .unwrap()
+            .read_with(cx, |view, _| view.titlebar_probe().unwrap())
+            .unwrap();
+        let crop_expected = crop_shell.read_with(cx, |shell, _| {
+            format!("crop.pdf — {} — FerroStage", shell.locale.text("stage-ready"))
+        });
+        assert_eq!(crop_probe.title, crop_expected);
+        assert_eq!(crop_probe.visible_title.as_deref(), Some("FerroStage"));
     }
 
     shell.update(cx, |shell, cx| {
@@ -89,7 +128,7 @@ fn titlebar_renders_across_idle_settings_ready_and_presenting_with_synced_title(
             shell.locale.text("stage-presenting")
         )
     });
-    assert_titlebar(cx, &presenting_expected);
+    assert_titlebar(cx, &presenting_expected, Some("FerroStage"));
 }
 
 #[gpui::test]
