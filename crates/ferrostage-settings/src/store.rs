@@ -6,8 +6,8 @@
 
 use crate::error::{SaveError, SettingsError, brief_display};
 use crate::merge::merge_document;
-use crate::parse::{LoadOutcome, SettingsWarning, WritePolicy, from_toml};
-use crate::schema::Settings;
+use crate::parse::{LoadOutcome, SettingsWarning, WritePolicy, from_toml_with_default_backdrop};
+use crate::schema::{Backdrop, Settings};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
@@ -142,18 +142,42 @@ impl SettingsStore {
     ///
     /// Returns [`SettingsError::Read`] when the file exists but cannot be read.
     pub fn load(&self) -> Result<LoadOutcome, SettingsError> {
-        self.load_with_fault(LoadFault::default())
+        self.load_with_default_backdrop(Backdrop::platform_default())
     }
 
+    /// Load the file using an explicit host-resolved default [`Backdrop`] for
+    /// missing files, missing `general.backdrop` keys, and legacy `glass_effect = true`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SettingsError::Read`] when the file exists but cannot be read.
+    pub fn load_with_default_backdrop(
+        &self,
+        default_backdrop: Backdrop,
+    ) -> Result<LoadOutcome, SettingsError> {
+        self.load_with_fault_and_backdrop(LoadFault::default(), default_backdrop)
+    }
+
+    #[cfg(test)]
     pub(crate) fn load_with_fault(&self, fault: LoadFault) -> Result<LoadOutcome, SettingsError> {
+        self.load_with_fault_and_backdrop(fault, Backdrop::platform_default())
+    }
+
+    fn load_with_fault_and_backdrop(
+        &self,
+        fault: LoadFault,
+        default_backdrop: Backdrop,
+    ) -> Result<LoadOutcome, SettingsError> {
         match fs::read(&self.path) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(missing_file_outcome()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                Ok(missing_file_outcome(default_backdrop))
+            }
             Err(error) => Err(SettingsError::Read(format!(
                 "{}: {}",
                 self.path.display(),
                 brief_display(&error)
             ))),
-            Ok(bytes) => self.finish_load(&bytes, fault),
+            Ok(bytes) => self.finish_load(&bytes, fault, default_backdrop),
         }
     }
 
@@ -167,7 +191,21 @@ impl SettingsStore {
     /// Returns the same read errors as [`Self::load`]. Save failures are stored
     /// on the session instead of being returned.
     pub fn open_for_startup(&self) -> Result<SettingsSession, SettingsError> {
-        let mut session = SettingsSession::from_outcome(self.load()?);
+        self.open_for_startup_with_default_backdrop(Backdrop::platform_default())
+    }
+
+    /// Like [`Self::open_for_startup`], using an explicit host-resolved default
+    /// [`Backdrop`] so Windows `< 22621` persists `solid` instead of `mica`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same read errors as [`Self::load_with_default_backdrop`].
+    pub fn open_for_startup_with_default_backdrop(
+        &self,
+        default_backdrop: Backdrop,
+    ) -> Result<SettingsSession, SettingsError> {
+        let mut session =
+            SettingsSession::from_outcome(self.load_with_default_backdrop(default_backdrop)?);
         if session.needs_writeback && session.write_policy.is_writable() {
             match self.save_session(&mut session) {
                 Ok(()) => {}
@@ -257,16 +295,28 @@ impl SettingsStore {
         }
     }
 
-    fn finish_load(&self, bytes: &[u8], fault: LoadFault) -> Result<LoadOutcome, SettingsError> {
+    fn finish_load(
+        &self,
+        bytes: &[u8],
+        fault: LoadFault,
+        default_backdrop: Backdrop,
+    ) -> Result<LoadOutcome, SettingsError> {
         let text = match str::from_utf8(bytes) {
             Ok(text) => text,
             Err(_) => {
-                return self.recover_syntax(bytes, fault, "settings file is not valid UTF-8");
+                return self.recover_syntax(
+                    bytes,
+                    fault,
+                    default_backdrop,
+                    "settings file is not valid UTF-8",
+                );
             }
         };
-        match from_toml(text) {
+        match from_toml_with_default_backdrop(text, default_backdrop) {
             Ok(outcome) => Ok(outcome),
-            Err(SettingsError::Toml(reason)) => self.recover_syntax(bytes, fault, &reason),
+            Err(SettingsError::Toml(reason)) => {
+                self.recover_syntax(bytes, fault, default_backdrop, &reason)
+            }
             Err(error) => Err(error),
         }
     }
@@ -275,9 +325,10 @@ impl SettingsStore {
         &self,
         bytes: &[u8],
         fault: LoadFault,
+        default_backdrop: Backdrop,
         reason: &str,
     ) -> Result<LoadOutcome, SettingsError> {
-        let mut outcome = missing_file_outcome();
+        let mut outcome = missing_file_outcome(default_backdrop);
         outcome.needs_writeback = false;
         match backup_original(&self.path, bytes, fault) {
             Ok(backup) => {
@@ -311,9 +362,11 @@ impl SettingsStore {
     }
 }
 
-fn missing_file_outcome() -> LoadOutcome {
+fn missing_file_outcome(default_backdrop: Backdrop) -> LoadOutcome {
+    let mut settings = Settings::default();
+    settings.general.backdrop = default_backdrop;
     LoadOutcome {
-        settings: Settings::default(),
+        settings,
         raw_table: toml::Table::new(),
         warnings: Vec::new(),
         write_policy: WritePolicy::Writable,

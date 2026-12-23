@@ -90,16 +90,11 @@ impl Backdrop {
         }
     }
 
-    /// Compile-target platform default (Windows `< 22621` resolves safely to Solid at runtime).
+    /// Compile-target platform default (`default_for_platform` supplies the
+    /// host-verified `22621` Mica gate when the caller has platform access).
     #[must_use]
     pub const fn platform_default() -> Self {
-        if cfg!(target_os = "windows") {
-            Self::Mica
-        } else if cfg!(target_os = "macos") {
-            Self::Vibrancy
-        } else {
-            Self::Solid
-        }
+        Self::default_for_platform(cfg!(target_os = "windows"), cfg!(target_os = "macos"))
     }
 }
 

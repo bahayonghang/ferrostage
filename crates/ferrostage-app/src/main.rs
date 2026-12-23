@@ -12,7 +12,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use ferrostage_settings::{LoadOutcome, SettingsStore, SettingsWarning, from_toml};
+use ferrostage_settings::{
+    Backdrop, LoadOutcome, SettingsStore, SettingsWarning, from_toml_with_default_backdrop,
+};
 use ferrostage_ui::{GPUI_KIT_VERSION, ZED_GPUI_TAG};
 use tracing::{info, warn};
 
@@ -72,6 +74,13 @@ fn main() -> ExitCode {
     }
 }
 
+fn host_default_backdrop() -> Backdrop {
+    Backdrop::default_for_platform(
+        ferrostage_platform::host_supports_windows_mica(),
+        cfg!(target_os = "macos"),
+    )
+}
+
 fn start_app(
     config: Option<PathBuf>,
     pdf: Option<PathBuf>,
@@ -86,7 +95,7 @@ fn start_app(
         Ok(store) => store,
         Err(message) => return fail_before_window(None, &message),
     };
-    match store.open_for_startup() {
+    match store.open_for_startup_with_default_backdrop(host_default_backdrop()) {
         Ok(session) => {
             info!(path = %store.path().display(), "loaded settings");
             print_warnings(&session.warnings);
@@ -226,7 +235,8 @@ fn check_config(path: &Path) -> ExitCode {
 fn read_config(path: &Path) -> Result<LoadOutcome, String> {
     let text = fs::read_to_string(path)
         .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-    from_toml(&text).map_err(|error| error.to_string())
+    from_toml_with_default_backdrop(&text, host_default_backdrop())
+        .map_err(|error| error.to_string())
 }
 
 fn print_warnings(warnings: &[SettingsWarning]) {

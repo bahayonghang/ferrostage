@@ -1098,10 +1098,7 @@ impl Presenter {
             .child(div().text_color(rgb(p.ink)).child(label));
         let help = match field.id {
             "general.backdrop" => Some(self.material.status_key()),
-            "general.theme"
-                if !self.material.supports_backdrop_picker()
-                    || data.settings.general.theme == ferrostage_settings::Theme::Black =>
-            {
+            "general.theme" if !self.material.supports_backdrop_picker() => {
                 Some(self.material.status_key())
             }
             "display.presenter_start_fullscreen" => Some("settings-restart-help"),

@@ -15,10 +15,14 @@ use toml::Value;
 
 pub(super) fn parse_general(
     section: Option<&toml::Table>,
+    default_backdrop: Backdrop,
     warnings: &mut Vec<SettingsWarning>,
     consumed: &mut Vec<String>,
 ) -> GeneralSettings {
-    let defaults = GeneralSettings::default();
+    let defaults = GeneralSettings {
+        backdrop: default_backdrop,
+        ..GeneralSettings::default()
+    };
     let Some(section) = section else {
         return defaults;
     };

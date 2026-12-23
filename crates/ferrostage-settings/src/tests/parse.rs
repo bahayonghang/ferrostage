@@ -31,7 +31,7 @@ fn appearance_preserves_legacy_modes_and_migrates_glass_effect_to_backdrop() {
     assert_eq!(default.theme, Theme::Light);
     assert_eq!(default.backdrop, Backdrop::platform_default());
 
-    // Platform default truth table.
+    // Platform default truth table + host-injected Windows < 22621 / Linux Solid default.
     assert_eq!(Backdrop::default_for_platform(true, false), Backdrop::Mica);
     assert_eq!(
         Backdrop::default_for_platform(false, true),
@@ -40,6 +40,18 @@ fn appearance_preserves_legacy_modes_and_migrates_glass_effect_to_backdrop() {
     assert_eq!(
         Backdrop::default_for_platform(false, false),
         Backdrop::Solid
+    );
+    let win10_empty = crate::from_toml_with_default_backdrop("", Backdrop::Solid).unwrap();
+    assert_eq!(win10_empty.settings.general.backdrop, Backdrop::Solid);
+    let win10_legacy_true = crate::from_toml_with_default_backdrop(
+        "schema_version = 1\n[general]\nglass_effect = true\n",
+        Backdrop::Solid,
+    )
+    .unwrap();
+    assert_eq!(win10_legacy_true.settings.general.backdrop, Backdrop::Solid);
+    assert_eq!(
+        win10_legacy_true.consumed_legacy_keys,
+        vec!["general.glass_effect".to_owned()]
     );
 
     // Fresh serialized default writes `backdrop` only, never `glass_effect`.
