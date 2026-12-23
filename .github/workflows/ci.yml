@@ -20,6 +20,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.99.0
         with:
           components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@cargo-deny
       - name: fmt
         run: cargo fmt --all -- --check
@@ -39,6 +40,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.99.0
+      - uses: Swatinem/rust-cache@v2
       - name: Install native GPUI build dependencies
         run: |
           sudo apt-get update
@@ -68,6 +70,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.99.0
         with:
           components: clippy
+      - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@cargo-deny
       - name: Acquire verified runtime and complete notices
         shell: pwsh
@@ -107,6 +110,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.99.0
         with:
           components: clippy
+      - uses: Swatinem/rust-cache@v2
       - name: Prepare only reviewed runtime and safe import libraries
         shell: pwsh
         run: ./scripts/prepare-media-runtime.ps1
