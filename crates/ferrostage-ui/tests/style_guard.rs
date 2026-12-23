@@ -38,18 +38,99 @@ fn collect_production_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Strips inline `#[cfg(test)]` modules from a production source file so unit-test
-/// code at the bottom of a file is not mistaken for runtime UI styling.
-fn production_prefix(source: &str) -> &str {
-    for (idx, line) in source.match_indices("#[cfg(test)]") {
-        let before = &source[..idx];
-        let line_start = before.rfind('\n').map_or(0, |pos| pos + 1);
-        let indent = &source[line_start..idx];
-        if indent.chars().all(char::is_whitespace) && line == "#[cfg(test)]" {
-            return &source[..line_start];
+/// Returns production source lines `(1-based line_no, raw_line)` after skipping
+/// only `#[cfg(test)]` / `#[cfg(all(test, ...))]` annotated items (unit-test
+/// modules, test-only helper methods, or test-only fields) while continuing to
+/// scan all production code that follows them.
+fn production_lines(source: &str) -> Vec<(usize, &str)> {
+    let mut out = Vec::new();
+    let mut skipping = false;
+    let mut seen_block = false;
+    let mut brace_depth: usize = 0;
+
+    for (idx, raw_line) in source.lines().enumerate() {
+        let line_no = idx + 1;
+        let trimmed = raw_line.trim_start();
+        if !skipping {
+            if trimmed.starts_with("#[cfg(test)]") || trimmed.starts_with("#[cfg(all(test,") {
+                skipping = true;
+                seen_block = false;
+                brace_depth = 0;
+                continue;
+            }
+            out.push((line_no, raw_line));
+            continue;
+        }
+
+        // Still inside an item annotated with `#[cfg(test)]` / `#[cfg(all(test, ...))]`.
+        let code = strip_line_comment(raw_line);
+        let code_trimmed = code.trim();
+        if !seen_block && (code_trimmed.is_empty() || code_trimmed.starts_with("#[")) {
+            continue;
+        }
+
+        // Track `{`/`}` and terminating `;`/`,` while skipping simple string/char literals.
+        let mut chars = code.chars().peekable();
+        let mut in_string = false;
+        let mut in_char = false;
+        let mut escape = false;
+        while let Some(ch) = chars.next() {
+            if escape {
+                escape = false;
+                continue;
+            }
+            if in_string {
+                if ch == '\\' {
+                    escape = true;
+                } else if ch == '"' {
+                    in_string = false;
+                }
+                continue;
+            }
+            if in_char {
+                if ch == '\\' {
+                    escape = true;
+                } else if ch == '\'' {
+                    in_char = false;
+                }
+                continue;
+            }
+            match ch {
+                '"' => in_string = true,
+                '\'' => {
+                    if let Some(&next) = chars.peek() {
+                        if next == '\\' {
+                            in_char = true;
+                        } else {
+                            let mut look = chars.clone();
+                            let _ = look.next();
+                            if look.peek() == Some(&'\'') {
+                                in_char = true;
+                            }
+                        }
+                    }
+                }
+                '{' => {
+                    seen_block = true;
+                    brace_depth += 1;
+                }
+                '}' if seen_block => {
+                    brace_depth = brace_depth.saturating_sub(1);
+                    if brace_depth == 0 {
+                        skipping = false;
+                        break;
+                    }
+                }
+                ';' | ',' if !seen_block => {
+                    skipping = false;
+                    break;
+                }
+                _ => {}
+            }
         }
     }
-    source
+
+    out
 }
 
 fn strip_line_comment(line: &str) -> &str {
@@ -59,11 +140,9 @@ fn strip_line_comment(line: &str) -> &str {
 fn check_rust_font_weights(rel_path: &str, source: &str) -> Vec<String> {
     const ALLOWED_VARIANTS: [&str; 2] = ["NORMAL", "SEMIBOLD"];
     let mut violations = Vec::new();
-    let prod = production_prefix(source);
 
-    for (line_idx, raw_line) in prod.lines().enumerate() {
+    for (line_no, raw_line) in production_lines(source) {
         let line = strip_line_comment(raw_line);
-        let line_no = line_idx + 1;
 
         // 1. Check every `FontWeight::...` or `FontWeight(...)` token.
         let mut cursor = line;
@@ -213,11 +292,9 @@ fn check_color_literals(rel_path: &str, source: &str) -> Vec<String> {
         "opaque_grey(",
     ];
     let mut violations = Vec::new();
-    let prod = production_prefix(source);
 
-    for (line_idx, raw_line) in prod.lines().enumerate() {
+    for (line_no, raw_line) in production_lines(source) {
         let line = strip_line_comment(raw_line);
-        let line_no = line_idx + 1;
         if is_allowlisted_color_literal(rel_path, line) {
             continue;
         }
@@ -354,5 +431,51 @@ fn color_literal_guard_rejects_unallowlisted_literals_outside_theme() {
     assert!(
         !hits.is_empty(),
         "guard must flag leaked color literals outside theme.rs"
+    );
+}
+
+#[test]
+fn style_guard_scans_production_code_after_inline_cfg_test_items() {
+    let sample = r#"
+impl Widget {
+    #[cfg(test)]
+    pub(crate) fn test_only_helper(&self) {
+        let _ = div().font_weight(gpui::FontWeight::BOLD);
+        let _ = gpui::rgb(0x112233);
+    }
+
+    pub(crate) fn production_after_test_helper(&self) {
+        let _ = div().font_weight(gpui::FontWeight::BOLD);
+        let _ = gpui::rgb(0xABCDEF);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    fn ignored() {
+        let _ = div().font_weight(gpui::FontWeight::MEDIUM);
+        let _ = gpui::rgb(0x654321);
+    }
+}
+"#;
+    let weight_hits = check_rust_font_weights("presenter/material.rs", sample);
+    assert!(
+        !weight_hits.is_empty() && weight_hits.iter().all(|h| h.contains(":10:")),
+        "must catch production BOLD on line 10 after inline #[cfg(test)] helper while ignoring test blocks: {weight_hits:?}"
+    );
+    assert!(
+        weight_hits.iter().any(|h| h.contains("BOLD")),
+        "expected BOLD violation: {weight_hits:?}"
+    );
+
+    let color_hits = check_color_literals("presenter/material.rs", sample);
+    assert_eq!(
+        color_hits.len(),
+        1,
+        "must catch production hex color after inline #[cfg(test)] helper while ignoring test blocks: {color_hits:?}"
+    );
+    assert!(
+        color_hits[0].contains(":11:"),
+        "expected line 11: {color_hits:?}"
     );
 }

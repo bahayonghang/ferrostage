@@ -163,7 +163,7 @@ impl Presenter {
             .px(px(12.))
             .flex()
             .items_center()
-            .rounded_full()
+            .rounded(px(theme::CONTROL_RADIUS))
             .border_2()
             .border_color(self.material.control_edge_color(p))
             .focus(|s| s.border_color(rgb(p.focus)))

@@ -550,7 +550,7 @@ impl Presenter {
                         div()
                             .id(SharedString::from(format!("thumbnail-face-{index}")))
                             .relative()
-                            .rounded(px(12.))
+                            .rounded(px(theme::PANEL_RADIUS))
                             .border_1()
                             .border_color(if target {
                                 rgb(p.focus)
