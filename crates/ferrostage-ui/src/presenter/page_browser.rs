@@ -155,7 +155,7 @@ impl Presenter {
         };
         if let Some(index) = next {
             window.focus(&self.browser_outline_focus[index], cx);
-            self.browser_outline_anchors[index].scroll_to(window, cx);
+            self.browser_outline_reveals[index].scroll_into_view(window, cx);
         }
         true
     }
@@ -217,7 +217,7 @@ impl Presenter {
                 )
                 .aria_selected(current)
                 .track_focus(&self.browser_outline_focus[index].clone().tab_stop(enabled))
-                .anchor_scroll(Some(self.browser_outline_anchors[index].clone()))
+                .child(self.browser_outline_reveals[index].measure())
                 .flex_shrink_0()
                 .child(
                     div()
@@ -539,9 +539,7 @@ impl Presenter {
                             .clone()
                             .tab_stop(enabled && selectable),
                     )
-                    .anchor_scroll(Some(
-                        self.browser_tile_anchors[index - wb.grid_start].clone(),
-                    ))
+                    .child(self.browser_tile_reveals[index - wb.grid_start].measure())
                     .w(px(
                         (width - 34. - (columns as f32 - 1.) * 8.) / columns as f32
                     ))

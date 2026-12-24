@@ -6,6 +6,7 @@ pub(crate) mod material;
 mod number_input;
 mod page_browser;
 mod projection_status;
+mod scroll_reveal;
 mod settings_view;
 mod start_mode;
 pub(crate) mod titlebar;
@@ -21,6 +22,7 @@ use gpui::{
     AccessibleAction, Context, Div, ExternalPaths, FocusHandle, Render, Role, SharedString,
     Stateful, WeakEntity, Window, WindowAppearance, div, prelude::*, px, rgb,
 };
+use scroll_reveal::ScrollReveal;
 #[cfg(all(test, feature = "test-support"))]
 pub(crate) use workbench_view::TimerPhase;
 
@@ -202,7 +204,7 @@ pub(crate) struct Presenter {
     layout_row_focus: [FocusHandle; layout_navigation::ROW_COUNT],
     warning_dismiss_focus: Vec<FocusHandle>,
     layout_scroll: gpui::ScrollHandle,
-    layout_row_anchors: [gpui::ScrollAnchor; layout_navigation::ROW_COUNT],
+    layout_row_reveals: [ScrollReveal; layout_navigation::ROW_COUNT],
     had_layout_menu: bool,
     had_crop_id: Option<u64>,
     crop_layout_focus: [FocusHandle; 5],
@@ -211,15 +213,17 @@ pub(crate) struct Presenter {
     browser_scroll: gpui::ScrollHandle,
     had_browser_tile: Option<usize>,
     browser_tile_focus: [FocusHandle; 16],
-    browser_tile_anchors: [gpui::ScrollAnchor; 16],
+    browser_tile_reveals: [ScrollReveal; 16],
     browser_outline_focus: Vec<FocusHandle>,
-    browser_outline_anchors: Vec<gpui::ScrollAnchor>,
+    browser_outline_reveals: Vec<ScrollReveal>,
     browser_outline_scroll: gpui::ScrollHandle,
     aux_outline_focus: Vec<FocusHandle>,
-    aux_outline_anchors: Vec<gpui::ScrollAnchor>,
+    aux_outline_reveals: Vec<ScrollReveal>,
     aux_outline_scroll: gpui::ScrollHandle,
+    had_aux_generation: Option<ferrostage_core::DocumentGeneration>,
     had_aux_current_outline: Option<usize>,
     had_aux_outline_focus: Option<usize>,
+    pointer_focus_active: bool,
     had_browser_view: Option<crate::workbench::BrowserView>,
     had_outline_focus: Option<usize>,
     progress_focus: FocusHandle,
@@ -232,7 +236,7 @@ pub(crate) struct Presenter {
     font_trigger_anchor: gpui::ScrollAnchor,
     home_focus: [FocusHandle; 9],
     home_scroll: gpui::ScrollHandle,
-    home_anchors: [gpui::ScrollAnchor; 9],
+    home_reveals: [ScrollReveal; 9],
     home_textures: std::rc::Rc<std::cell::RefCell<crate::texture_cache::TextureCache<u64>>>,
     return_focus: Option<FocusHandle>,
     had_modal: bool,
@@ -557,8 +561,11 @@ impl Presenter {
             })
             .detach();
         }
-        cx.observe_window_activation(window, |_, _, cx| cx.notify())
-            .detach();
+        cx.observe_window_activation(window, |presenter, _, cx| {
+            presenter.pointer_focus_active = false;
+            cx.notify();
+        })
+        .detach();
         cx.on_release(|presenter, cx| {
             presenter.textures.borrow_mut().release(cx);
             presenter.home_textures.borrow_mut().release(cx);
@@ -567,27 +574,30 @@ impl Presenter {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let home_scroll = gpui::ScrollHandle::new();
-        let home_anchors =
-            std::array::from_fn(|_| gpui::ScrollAnchor::for_handle(home_scroll.clone()));
+        let home_reveals = std::array::from_fn(|_| ScrollReveal::for_handle(home_scroll.clone()));
         let home_focus = std::array::from_fn(|_| cx.focus_handle());
         let browser_scroll = gpui::ScrollHandle::new();
-        let browser_tile_anchors =
-            std::array::from_fn(|_| gpui::ScrollAnchor::for_handle(browser_scroll.clone()));
+        let browser_tile_reveals =
+            std::array::from_fn(|_| ScrollReveal::for_handle(browser_scroll.clone()));
         let browser_tile_focus = std::array::from_fn(|_| cx.focus_handle());
         let layout_scroll = gpui::ScrollHandle::new();
-        let layout_row_anchors =
-            std::array::from_fn(|_| gpui::ScrollAnchor::for_handle(layout_scroll.clone()));
+        let layout_row_reveals =
+            std::array::from_fn(|_| ScrollReveal::for_handle(layout_scroll.clone()));
         let layout_row_focus = std::array::from_fn(|_| cx.focus_handle());
         for (index, handle) in layout_row_focus.iter().enumerate() {
             cx.on_focus(handle, window, move |this, window, cx| {
-                this.layout_row_anchors[index].scroll_to(window, cx);
+                if !this.pointer_focus_active {
+                    this.layout_row_reveals[index].scroll_into_view(window, cx);
+                }
                 cx.notify();
             })
             .detach();
         }
         for (index, handle) in home_focus.iter().enumerate() {
             cx.on_focus(handle, window, move |this, window, cx| {
-                this.home_anchors[index].scroll_to(window, cx);
+                if !this.pointer_focus_active {
+                    this.home_reveals[index].scroll_into_view(window, cx);
+                }
                 cx.notify();
             })
             .detach();
@@ -623,7 +633,7 @@ impl Presenter {
             layout_row_focus,
             warning_dismiss_focus: Vec::new(),
             layout_scroll,
-            layout_row_anchors,
+            layout_row_reveals,
             had_layout_menu: false,
             had_crop_id: None,
             crop_layout_focus: std::array::from_fn(|_| cx.focus_handle()),
@@ -632,15 +642,17 @@ impl Presenter {
             browser_scroll,
             had_browser_tile: None,
             browser_tile_focus,
-            browser_tile_anchors,
+            browser_tile_reveals,
             browser_outline_focus: Vec::new(),
-            browser_outline_anchors: Vec::new(),
+            browser_outline_reveals: Vec::new(),
             browser_outline_scroll: gpui::ScrollHandle::new(),
             aux_outline_focus: Vec::new(),
-            aux_outline_anchors: Vec::new(),
+            aux_outline_reveals: Vec::new(),
             aux_outline_scroll: gpui::ScrollHandle::new(),
+            had_aux_generation: None,
             had_aux_current_outline: None,
             had_aux_outline_focus: None,
+            pointer_focus_active: false,
             had_browser_view: None,
             had_outline_focus: None,
             progress_focus,
@@ -654,7 +666,7 @@ impl Presenter {
             home_focus,
             home_scroll,
             home_textures: Default::default(),
-            home_anchors,
+            home_reveals,
             return_focus: None,
             had_modal: false,
             textures: Default::default(),
@@ -972,6 +984,7 @@ impl Presenter {
             .flatten();
         div()
             .id(SharedString::from(id.clone()))
+            .relative()
             .debug_selector(|| id.clone())
             .role(Role::Button)
             .key_context("FerroStageButton")
@@ -1028,7 +1041,7 @@ impl Presenter {
             })
             .when_some(home_index, |view, index| {
                 view.track_focus(&self.home_focus[index].clone().tab_stop(enabled))
-                    .anchor_scroll(Some(self.home_anchors[index].clone()))
+                    .child(self.home_reveals[index].measure())
             })
             .when(measure_anchor, |view| {
                 view.child(
@@ -1405,18 +1418,25 @@ impl Render for Presenter {
             .map_or(0, |data| data.outline.len());
         if self.browser_outline_focus.len() != outline_count {
             self.browser_outline_focus = (0..outline_count).map(|_| cx.focus_handle()).collect();
-            self.browser_outline_anchors = (0..outline_count)
-                .map(|_| gpui::ScrollAnchor::for_handle(self.browser_outline_scroll.clone()))
+            self.browser_outline_reveals = (0..outline_count)
+                .map(|_| ScrollReveal::for_handle(self.browser_outline_scroll.clone()))
                 .collect();
             self.had_outline_focus = None;
         }
         let aux_outline_count = self.data.workbench.outline.len();
+        let aux_generation = Some(self.data.workbench.generation);
         if self.aux_outline_focus.len() != aux_outline_count {
             self.aux_outline_focus = (0..aux_outline_count).map(|_| cx.focus_handle()).collect();
-            self.aux_outline_anchors = (0..aux_outline_count)
-                .map(|_| gpui::ScrollAnchor::for_handle(self.aux_outline_scroll.clone()))
+            self.aux_outline_reveals = (0..aux_outline_count)
+                .map(|_| ScrollReveal::for_handle(self.aux_outline_scroll.clone()))
                 .collect();
             self.had_aux_current_outline = None;
+            self.had_aux_outline_focus = None;
+        }
+        if self.had_aux_generation != aux_generation {
+            self.had_aux_generation = aux_generation;
+            self.had_aux_current_outline = None;
+            self.had_aux_outline_focus = None;
         }
         if self.data.workbench.auxiliary_view == crate::workbench::AuxiliaryView::Directory
             && self.data.workbench.current_outline != self.had_aux_current_outline
@@ -1430,7 +1450,7 @@ impl Render for Presenter {
                     .iter()
                     .position(|entry| entry.id == current_id)
             {
-                self.aux_outline_anchors[index].scroll_to(window, cx);
+                self.aux_outline_reveals[index].scroll_into_view(window, cx);
             }
         } else if self.data.workbench.auxiliary_view != crate::workbench::AuxiliaryView::Directory {
             self.had_aux_current_outline = None;
@@ -1589,7 +1609,7 @@ impl Render for Presenter {
                 .or_else(|| data.outline.iter().position(|entry| entry.issue.is_none()))
         {
             window.focus(&self.browser_outline_focus[index], cx);
-            self.browser_outline_anchors[index].scroll_to(window, cx);
+            self.browser_outline_reveals[index].scroll_into_view(window, cx);
         }
         self.had_browser_view = browser_view;
         self.had_browser = browser_id;
@@ -1599,8 +1619,10 @@ impl Render for Presenter {
             .position(|focus| focus.is_focused(window));
         if outline_focus != self.had_outline_focus {
             self.had_outline_focus = outline_focus;
-            if let Some(index) = outline_focus {
-                self.browser_outline_anchors[index].scroll_to(window, cx);
+            if !self.pointer_focus_active
+                && let Some(index) = outline_focus
+            {
+                self.browser_outline_reveals[index].scroll_into_view(window, cx);
             }
         }
         let aux_outline_focus =
@@ -1613,10 +1635,11 @@ impl Render for Presenter {
             };
         if aux_outline_focus != self.had_aux_outline_focus {
             self.had_aux_outline_focus = aux_outline_focus;
-            if let Some(index) = aux_outline_focus
-                && let Some(anchor) = self.aux_outline_anchors.get(index)
+            if !self.pointer_focus_active
+                && let Some(index) = aux_outline_focus
+                && let Some(reveal) = self.aux_outline_reveals.get(index)
             {
-                anchor.scroll_to(window, cx);
+                reveal.scroll_into_view(window, cx);
             }
         }
         let focused_tile = browser_id.and_then(|_| {
@@ -1626,8 +1649,10 @@ impl Render for Presenter {
         });
         if focused_tile != self.had_browser_tile {
             self.had_browser_tile = focused_tile;
-            if let Some(index) = focused_tile {
-                self.browser_tile_anchors[index].scroll_to(window, cx);
+            if !self.pointer_focus_active
+                && let Some(index) = focused_tile
+            {
+                self.browser_tile_reveals[index].scroll_into_view(window, cx);
             }
         }
         // Keep the return handle alive until the deferred tree check owns it.
@@ -1751,7 +1776,20 @@ impl Render for Presenter {
                     window,
                 ))
             })
+            .capture_any_mouse_down(cx.listener(|this, _, _, _| {
+                this.pointer_focus_active = true;
+            }))
+            .capture_any_mouse_up(cx.listener(|this, _, _, _| {
+                this.pointer_focus_active = false;
+            }))
+            .on_mouse_up_out(
+                gpui::MouseButton::Left,
+                cx.listener(|this, _, _, _| {
+                    this.pointer_focus_active = false;
+                }),
+            )
             .capture_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
+                this.pointer_focus_active = false;
                 if this.crop_key(event, window, cx)
                     || this.utility_menu_key(event, window, cx)
                     || this.layout_menu_key(event, window, cx)

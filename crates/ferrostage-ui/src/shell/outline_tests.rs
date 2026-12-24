@@ -515,3 +515,83 @@ fn mixed_notes_document_stays_out_of_previews_and_rejects_notes_outline_jump(
         });
     }
 }
+
+#[gpui::test]
+fn outline_browser_click_across_frames_jumps_without_scrolling_away(cx: &mut TestAppContext) {
+    let (shell, handle) = outline_fixture(cx);
+    cx.test_window(handle)
+        .simulate_resize(size(px(1100.), px(760.)));
+    shell.update(cx, |shell, cx| {
+        let session = shell.workbench.document.as_mut().unwrap();
+        session.structure.outline.entries = (0..24)
+            .map(|id| ferrostage_pdf::PdfOutlineEntry {
+                id,
+                parent: (id != 0).then_some(0),
+                depth: if id == 0 { 1 } else { 2 },
+                title: Some(format!("Section {id}")),
+                page: Some(PhysicalPage(if id == 2 { 2 } else { 0 })),
+                issue: None,
+            })
+            .collect();
+        session.document =
+            ferrostage_document::LoadedDocument::load(&session.metadata, &session.structure)
+                .unwrap();
+        cx.notify();
+    });
+    redraw(handle, cx);
+    open_page_browser(&shell, handle, cx);
+    redraw(handle, cx);
+    click_control(handle, "page-view-outline", cx);
+    redraw(handle, cx);
+    cx.test_window(handle).simulate_scheduled_frame();
+    redraw(handle, cx);
+
+    let (list_before, row_before) = {
+        let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+        (
+            visual.debug_bounds("page-browser-outline").unwrap(),
+            visual.debug_bounds("outline-2").unwrap(),
+        )
+    };
+    assert!(
+        row_before.top() >= list_before.top() && row_before.bottom() <= list_before.bottom(),
+        "precondition: outline-2 must be visible inside page-browser-outline ({row_before:?} vs {list_before:?})"
+    );
+    {
+        let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+        visual.simulate_mouse_down(
+            row_before.center(),
+            gpui::MouseButton::Left,
+            gpui::Modifiers::default(),
+        );
+    }
+    redraw(handle, cx);
+    cx.test_window(handle).simulate_scheduled_frame();
+    redraw(handle, cx);
+    {
+        let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+        let row_hold = visual.debug_bounds("outline-2").unwrap();
+        assert!(
+            f32::from(row_hold.top() - row_before.top()).abs() <= 1.,
+            "outline-2 must not scroll while pointer is pressed ({row_before:?} vs {row_hold:?})"
+        );
+    }
+    {
+        let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+        visual.simulate_mouse_up(
+            row_before.center(),
+            gpui::MouseButton::Left,
+            gpui::Modifiers::default(),
+        );
+    }
+    redraw(handle, cx);
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(
+            shell.state.current_page(),
+            PhysicalPage(2),
+            "across-frame click on page-browser outline row must jump on first click (contextual={:?})",
+            shell.contextual.is_some()
+        );
+        assert!(shell.contextual.is_none());
+    });
+}

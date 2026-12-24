@@ -976,3 +976,211 @@ fn previews_auxiliary_outline_focus_scrolls_offscreen_row_into_view(cx: &mut Tes
         "focusing an off-screen auxiliary outline row must scroll it into view ({last_after:?} vs {list_after:?})"
     );
 }
+
+#[gpui::test]
+fn previews_auxiliary_outline_click_across_frames_jumps_without_scrolling_away(
+    cx: &mut TestAppContext,
+) {
+    const ROW_IDS: [&str; 18] = [
+        "aux-outline-0",
+        "aux-outline-1",
+        "aux-outline-2",
+        "aux-outline-3",
+        "aux-outline-4",
+        "aux-outline-5",
+        "aux-outline-6",
+        "aux-outline-7",
+        "aux-outline-8",
+        "aux-outline-9",
+        "aux-outline-10",
+        "aux-outline-11",
+        "aux-outline-12",
+        "aux-outline-13",
+        "aux-outline-14",
+        "aux-outline-15",
+        "aux-outline-16",
+        "aux-outline-17",
+    ];
+    const ACTIVE_IDS: [&str; 18] = [
+        "aux-outline-active-0",
+        "aux-outline-active-1",
+        "aux-outline-active-2",
+        "aux-outline-active-3",
+        "aux-outline-active-4",
+        "aux-outline-active-5",
+        "aux-outline-active-6",
+        "aux-outline-active-7",
+        "aux-outline-active-8",
+        "aux-outline-active-9",
+        "aux-outline-active-10",
+        "aux-outline-active-11",
+        "aux-outline-active-12",
+        "aux-outline-active-13",
+        "aux-outline-active-14",
+        "aux-outline-active-15",
+        "aux-outline-active-16",
+        "aux-outline-active-17",
+    ];
+    let (shell, handle) = workbench_fixture(cx);
+    let outline = ferrostage_pdf::PdfOutline {
+        entries: (0..18)
+            .map(|i| ferrostage_pdf::PdfOutlineEntry {
+                id: i,
+                parent: None,
+                depth: if i % 4 == 0 { 1 } else { 2 },
+                title: Some(format!("Section {}", i + 1)),
+                page: Some(PhysicalPage(i)),
+                issue: None,
+            })
+            .collect(),
+        partial: false,
+    };
+    load_notes_free(&shell, handle, 18, (640., 360.), outline, false, cx);
+    cx.test_window(handle)
+        .simulate_resize(size(px(1200.), px(720.)));
+    redraw(handle, cx);
+
+    // 1. Clicking a middle fully-visible row across real render frames must jump on the
+    //    first click and must not yank the row to the top of the list.
+    let (mid_index, list_before, mid_before) = {
+        let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+        let list = visual.debug_bounds("aux-outline-list").unwrap();
+        (2..18)
+            .find_map(|i| {
+                let b = visual.debug_bounds(ROW_IDS[i])?;
+                (b.top() >= list.top() + px(8.) && b.bottom() <= list.bottom() - px(8.))
+                    .then_some((i, list, b))
+            })
+            .expect("precondition: must have a fully visible middle outline row")
+    };
+    let mid_rel_before = mid_before.top() - list_before.top();
+    let mid_id = ROW_IDS[mid_index];
+    click_control_across_frames(handle, mid_id, cx);
+    cx.test_window(handle).simulate_scheduled_frame();
+    redraw(handle, cx);
+    shell.read_with(cx, |s, _| {
+        assert_eq!(
+            s.state.current_page(),
+            PhysicalPage(mid_index),
+            "across-frame click on visible auxiliary outline row must jump immediately"
+        );
+    });
+    {
+        let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+        let list_after = visual.debug_bounds("aux-outline-list").unwrap();
+        let mid_after = visual.debug_bounds(mid_id).unwrap();
+        let mid_rel_after = mid_after.top() - list_after.top();
+        assert!(
+            f32::from(mid_rel_after - mid_rel_before).abs() <= 1.,
+            "clicking an already-visible outline row must not snap it to the top (rel {mid_rel_before:?} vs {mid_rel_after:?}, list {list_before:?} -> {list_after:?}, row {mid_before:?} -> {mid_after:?})"
+        );
+        assert!(visual.debug_bounds(ACTIVE_IDS[mid_index]).is_some());
+    }
+
+    // 2. Keyboard/programmatic focus on an already-visible row must also keep scroll stationary.
+    let visible_index = if mid_index > 1 { mid_index - 1 } else { 1 };
+    let visible_id = ROW_IDS[visible_index];
+    let visible_before = {
+        let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+        visual.debug_bounds(visible_id).unwrap()
+    };
+    handle
+        .downcast::<Presenter>()
+        .unwrap()
+        .update(cx, |presenter, window, cx| {
+            presenter.focus_aux_outline_row(visible_index, window, cx);
+        })
+        .unwrap();
+    redraw(handle, cx);
+    cx.test_window(handle).simulate_scheduled_frame();
+    redraw(handle, cx);
+    {
+        let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+        let visible_after = visual.debug_bounds(visible_id).unwrap();
+        assert!(
+            f32::from(visible_after.top() - visible_before.top()).abs() <= 1.,
+            "focusing an already-visible outline row must not shift the list ({visible_before:?} vs {visible_after:?})"
+        );
+    }
+
+    // 3. Clicking a partially clipped row at the bottom viewport edge across frames must not
+    //    scroll away while pressed, must jump on release, and then reveal the full active row.
+    shell.update(cx, |s, cx| {
+        s.apply(Command::JumpTo(PhysicalPage(0)), cx);
+        cx.notify();
+    });
+    redraw(handle, cx);
+    cx.test_window(handle).simulate_scheduled_frame();
+    redraw(handle, cx);
+    let mut partial_target = None;
+    for height in [720., 708., 696., 684., 672., 660.] {
+        cx.test_window(handle)
+            .simulate_resize(size(px(1200.), px(height)));
+        redraw(handle, cx);
+        let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+        let list = visual.debug_bounds("aux-outline-list").unwrap();
+        if let Some((idx, bounds)) = (1..18).find_map(|i| {
+            let b = visual.debug_bounds(ROW_IDS[i])?;
+            (b.top() < list.bottom() - px(4.) && b.bottom() > list.bottom() + px(4.))
+                .then_some((i, b))
+        }) {
+            partial_target = Some((idx, bounds, list));
+            break;
+        }
+    }
+    let (partial_index, partial_before, list_bounds) =
+        partial_target.expect("precondition: must produce a bottom-clipped outline row");
+    shell.read_with(cx, |s, _| {
+        assert_eq!(s.state.current_page(), PhysicalPage(0));
+    });
+    let partial_id = ROW_IDS[partial_index];
+    let click_point = gpui::point(
+        partial_before.center().x,
+        (partial_before.top() + list_bounds.bottom()) / 2.,
+    );
+    {
+        let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+        visual.simulate_mouse_down(
+            click_point,
+            gpui::MouseButton::Left,
+            gpui::Modifiers::default(),
+        );
+    }
+    redraw(handle, cx);
+    cx.test_window(handle).simulate_scheduled_frame();
+    redraw(handle, cx);
+    {
+        let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+        let during_hold = visual.debug_bounds(partial_id).unwrap();
+        assert!(
+            f32::from(during_hold.top() - partial_before.top()).abs() <= 1.,
+            "pointer press on a bottom-clipped row must not scroll it out from under the cursor ({partial_before:?} vs {during_hold:?})"
+        );
+    }
+    {
+        let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+        visual.simulate_mouse_up(
+            click_point,
+            gpui::MouseButton::Left,
+            gpui::Modifiers::default(),
+        );
+    }
+    redraw(handle, cx);
+    shell.read_with(cx, |s, _| {
+        assert_eq!(
+            s.state.current_page(),
+            PhysicalPage(partial_index),
+            "releasing pointer on bottom-clipped outline row must jump immediately"
+        );
+    });
+    cx.test_window(handle).simulate_scheduled_frame();
+    redraw(handle, cx);
+    let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+    let list_after = visual.debug_bounds("aux-outline-list").unwrap();
+    let partial_after = visual.debug_bounds(partial_id).unwrap();
+    assert!(
+        partial_after.top() >= list_after.top() - px(1.)
+            && partial_after.bottom() <= list_after.bottom() + px(1.),
+        "after jumping to a previously clipped chapter, the active row must scroll fully into view ({partial_after:?} vs {list_after:?})"
+    );
+}

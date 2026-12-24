@@ -32,7 +32,7 @@ pub(super) struct WorkbenchData {
     pub(super) outline: Vec<ferrostage_document::OutlineEntry>,
     outline_partial: bool,
     pub(super) current_outline: Option<usize>,
-    generation: ferrostage_core::DocumentGeneration,
+    pub(super) generation: ferrostage_core::DocumentGeneration,
     has_current_notes: bool,
     pub overlay: AudienceProjectionSnapshot,
     pub media: Vec<ferrostage_core::AudienceMediaFrame>,
@@ -1769,13 +1769,13 @@ impl Presenter {
                         )
                         .aria_selected(current)
                         .flex_shrink_0();
-                    if let (Some(focus), Some(anchor)) = (
+                    if let (Some(focus), Some(reveal)) = (
                         self.aux_outline_focus.get(index),
-                        self.aux_outline_anchors.get(index),
+                        self.aux_outline_reveals.get(index),
                     ) {
                         row_target = row_target
                             .track_focus(&focus.clone().tab_stop(enabled && no_popup))
-                            .anchor_scroll(Some(anchor.clone()));
+                            .child(reveal.measure());
                     }
                     let row_face = div()
                         .id(SharedString::from(format!("aux-outline-face-{}", entry.id)))

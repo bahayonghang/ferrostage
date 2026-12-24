@@ -5727,6 +5727,37 @@ mod tests {
         visual.simulate_click(bounds.center(), gpui::Modifiers::default());
     }
 
+    fn click_point_across_frames(
+        handle: AnyWindowHandle,
+        point: gpui::Point<gpui::Pixels>,
+        cx: &mut TestAppContext,
+    ) {
+        {
+            let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+            visual.simulate_mouse_down(point, gpui::MouseButton::Left, gpui::Modifiers::default());
+        }
+        redraw(handle, cx);
+        cx.test_window(handle).simulate_scheduled_frame();
+        redraw(handle, cx);
+        {
+            let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+            visual.simulate_mouse_up(point, gpui::MouseButton::Left, gpui::Modifiers::default());
+        }
+        redraw(handle, cx);
+    }
+
+    fn click_control_across_frames(
+        handle: AnyWindowHandle,
+        name: &'static str,
+        cx: &mut TestAppContext,
+    ) {
+        let point = {
+            let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+            visual.debug_bounds(name).unwrap().center()
+        };
+        click_point_across_frames(handle, point, cx);
+    }
+
     fn assert_tab_opens_pdf(
         shell: &Entity<Shell>,
         handle: AnyWindowHandle,

@@ -290,7 +290,7 @@ impl Presenter {
                     p,
                 )
                 .track_focus(&focus.clone().tab_stop(enabled))
-                .anchor_scroll(Some(self.layout_row_anchors[index].clone()))
+                .child(self.layout_row_reveals[index].measure())
                 .role(match index {
                     CHECK_CROP | RESET_LAYOUT => Role::MenuItem,
                     i if i < LAYOUTS.len() => Role::MenuItemRadio,
