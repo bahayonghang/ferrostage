@@ -445,9 +445,23 @@ fn settings_centers_navigation_and_category_body_with_aligned_header_and_feedbac
     });
     cx.simulate_window_resize(handle, size(px(1600.), px(900.)));
     redraw(handle, cx);
-    for (category, body_width) in [
-        ("settings-category-general", 960.),
-        ("settings-category-displays", 1120.),
+    let mut baseline: Option<(
+        gpui::Pixels,
+        gpui::Pixels,
+        gpui::Pixels,
+        gpui::Pixels,
+        gpui::Pixels,
+        gpui::Pixels,
+    )> = None;
+    for category in [
+        "settings-category-general",
+        "settings-category-displays",
+        "settings-category-presenter",
+        "settings-category-timer",
+        "settings-category-pointer",
+        "settings-category-keys",
+        "settings-category-advanced",
+        "settings-category-about",
     ] {
         click_control(handle, category, cx);
         redraw(handle, cx);
@@ -460,7 +474,35 @@ fn settings_centers_navigation_and_category_body_with_aligned_header_and_feedbac
         let feedback = visual.debug_bounds("settings-feedback").unwrap();
         let bar = visual.debug_bounds("presenter-titlebar").unwrap();
         assert_eq!(nav_paper.size.width, px(176.), "{category}");
-        assert_eq!(body_paper.size.width, px(body_width), "{category}");
+        assert_eq!(
+            body_paper.size.width,
+            px(crate::theme::SETTINGS_WIDTH),
+            "{category}"
+        );
+        let metrics = (
+            nav_paper.left(),
+            body_paper.left(),
+            body_paper.right(),
+            title.left(),
+            close.right(),
+            feedback.right(),
+        );
+        if let Some(expected) = baseline {
+            assert_eq!(
+                metrics, expected,
+                "{category}: shell geometry must stay identical across all settings categories"
+            );
+        } else {
+            baseline = Some(metrics);
+        }
+        if category == "settings-category-displays" {
+            let topology = visual.debug_bounds("display-topology").unwrap();
+            let card = visual.debug_bounds("display-card-1").unwrap();
+            assert!(
+                card.left() >= topology.right(),
+                "displays must keep side-by-side topology and cards at unified 960px body width: {topology:?} vs {card:?}"
+            );
+        }
         assert!(
             body_paper.left() >= nav_paper.right() + px(16.),
             "{category}: paper gap {:?} vs {:?}",

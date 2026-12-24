@@ -63,7 +63,6 @@ pub const DEFAULT_SANS_CANDIDATES: &[&str] = &[
 
 pub(crate) const SYSTEM_SANS: &str = ".SystemUIFont";
 pub const SETTINGS_WIDTH: f32 = 960.;
-pub const SETTINGS_DISPLAY_WIDTH: f32 = 1120.;
 pub const SETTINGS_ROW: f32 = 56.;
 pub const DISPLAY_PREVIEW_WIDTH: f32 = 420.;
 pub const DISPLAY_PREVIEW_HEIGHT: f32 = 240.;

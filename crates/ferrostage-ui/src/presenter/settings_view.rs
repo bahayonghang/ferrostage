@@ -109,11 +109,7 @@ impl Presenter {
             narrow,
             rail_width,
             body_offset: if narrow { 0. } else { rail_width + gap },
-            body_cap: if category == Category::Displays {
-                theme::SETTINGS_DISPLAY_WIDTH
-            } else {
-                theme::SETTINGS_WIDTH
-            },
+            body_cap: theme::SETTINGS_WIDTH,
             content_pad_x: if narrow {
                 theme::SPACE_LG
             } else {
