@@ -584,3 +584,209 @@ fn return_explicit_same_page_button_retries_failed_raster_request(cx: &mut TestA
         assert_eq!(s.state.current_page(), PhysicalPage(2))
     });
 }
+
+#[gpui::test]
+fn return_position_keeps_bottom_bar_single_row_across_desktop_widths_and_collapses_tools_cleanly(
+    cx: &mut TestAppContext,
+) {
+    let (shell, presenter) = return_fixture(cx);
+    shell.update(cx, |s, cx| {
+        s.locale = crate::locale::Locale::new("zh-CN");
+        // Advance to single-step slide 2/3, then jump to slide 3/3 (plain chapter-jump label).
+        s.apply(Command::NextStep, cx);
+        assert_eq!(s.state.current_page(), PhysicalPage(3));
+        s.apply(Command::JumpTo(PhysicalPage(4)), cx);
+        assert_eq!(s.return_target(), Some(PhysicalPage(3)));
+    });
+
+    // 1. Wide 1536x900 (1920@125% DPI) keeps ALL expanded tools + plain return pill on ONE row.
+    cx.test_window(presenter)
+        .simulate_resize(size(px(1536.), px(900.)));
+    redraw(presenter, cx);
+    {
+        let mut visual = gpui::VisualTestContext::from_window(presenter, cx);
+        let group = visual
+            .debug_bounds("return-position-group")
+            .expect("return-position-group rendered");
+        let ret = visual.debug_bounds("return-position").unwrap();
+        let clear = visual.debug_bounds("clear-return-position").unwrap();
+        assert!(same_row(ret.center().y, clear.center().y));
+        assert!(ret.right() <= clear.left());
+        assert!(group.contains(&ret.center()) && group.contains(&clear.center()));
+        assert!(
+            clear.size.width <= px(56.),
+            "clear-return-position should be a compact icon button, got {clear:?}"
+        );
+        assert!(visual.debug_bounds("annotation-group").is_some());
+        let start = visual.debug_bounds("start").unwrap();
+        for id in [
+            "start",
+            "start-mode",
+            "previous",
+            "workbench-progress",
+            "next",
+            "return-position",
+            "clear-return-position",
+            "black",
+            "white",
+            "laser",
+            "pen",
+            "highlighter",
+            "eraser",
+            "clear-strokes",
+        ] {
+            let bounds = visual
+                .debug_bounds(id)
+                .unwrap_or_else(|| panic!("1536px: missing `{id}`"));
+            assert!(
+                same_row(start.center().y, bounds.center().y),
+                "1536px: `{id}` wrapped off the single row: start={start:?} {id}={bounds:?}"
+            );
+            assert!(
+                bounds.left() >= px(0.) && bounds.right() <= px(1536.),
+                "1536px: `{id}` clipped horizontally: {bounds:?}"
+            );
+            assert!(bounds.size.height >= px(crate::theme::CONTROL));
+        }
+    }
+
+    // Now test an extra-long Beamer overlay return anchor (`第 1/3 页 · 步进 2/2`).
+    shell.update(cx, |s, cx| {
+        s.dispatch(Intent::ClearReturnPosition, cx);
+        s.apply(Command::JumpTo(PhysicalPage(2)), cx);
+        s.dispatch(Intent::ClearReturnPosition, cx);
+        s.apply(Command::JumpTo(PhysicalPage(3)), cx);
+        assert_eq!(s.return_target(), Some(PhysicalPage(2)));
+    });
+
+    // 2. Medium/default widths (and 1536px with extra-long overlay label) collapse drawing tools
+    //    into `[laser | drawing-tools]` and keep every control strictly on ONE row:
+    //    - zh-CN stays strictly 1 row at 1536, 1440, 1280, and 1100 even with an overlay return label.
+    //    - en-US stays strictly 1 row at 1536 and 1440 even with a 30-char overlay return label,
+    //      and at 1280/1100 wraps cleanly at the semantic `stage-tools` boundary with zero orphan button.
+    for (language, single_row_widths) in [
+        ("zh-CN", &[1536., 1440., 1280., 1100.][..]),
+        ("en-US", &[1536., 1440.][..]),
+    ] {
+        shell.update(cx, |s, cx| {
+            s.locale = crate::locale::Locale::new(language);
+            cx.notify();
+        });
+        for &w in single_row_widths {
+            let h = if w >= 1400. {
+                900.
+            } else if w >= 1200. {
+                800.
+            } else {
+                760.
+            };
+            cx.test_window(presenter)
+                .simulate_resize(size(px(w), px(h)));
+            redraw(presenter, cx);
+            let mut visual = gpui::VisualTestContext::from_window(presenter, cx);
+            assert!(
+                visual.debug_bounds("drawing-tools").is_some(),
+                "{language} {w}x{h}: drawing tools should collapse to prevent 2-row wrapping"
+            );
+            assert!(
+                visual.debug_bounds("clear-strokes").is_none(),
+                "{language} {w}x{h}: clear-strokes moves into drawing-tools menu while collapsed"
+            );
+            let start = visual.debug_bounds("start").unwrap();
+            for id in [
+                "start",
+                "start-mode",
+                "previous",
+                "workbench-progress",
+                "next",
+                "return-position",
+                "clear-return-position",
+                "black",
+                "white",
+                "laser",
+                "drawing-tools",
+            ] {
+                let bounds = visual
+                    .debug_bounds(id)
+                    .unwrap_or_else(|| panic!("{language} {w}x{h}: missing `{id}`"));
+                assert!(
+                    same_row(start.center().y, bounds.center().y),
+                    "{language} {w}x{h}: `{id}` wrapped off single row: start={start:?} {id}={bounds:?}"
+                );
+                assert!(
+                    bounds.left() >= px(0.) && bounds.right() <= px(w),
+                    "{language} {w}x{h}: `{id}` clipped horizontally: {bounds:?}"
+                );
+                assert!(bounds.size.height >= px(crate::theme::CONTROL));
+            }
+        }
+    }
+
+    // 2b. Even when long 30-char en-US overlay text wraps at 1280x800 or 1100x760,
+    //     `return-position-group` stays indivisible and `stage-tools` stays intact together
+    //     (never an orphan single button).
+    shell.update(cx, |s, cx| {
+        s.locale = crate::locale::Locale::new("en-US");
+        cx.notify();
+    });
+    for (w, h) in [(1280., 800.), (1100., 760.)] {
+        cx.test_window(presenter)
+            .simulate_resize(size(px(w), px(h)));
+        redraw(presenter, cx);
+        let mut visual = gpui::VisualTestContext::from_window(presenter, cx);
+        let ret = visual.debug_bounds("return-position").unwrap();
+        let clear = visual.debug_bounds("clear-return-position").unwrap();
+        assert!(same_row(ret.center().y, clear.center().y));
+        let black = visual.debug_bounds("black").unwrap();
+        for id in ["white", "laser", "drawing-tools"] {
+            let bounds = visual.debug_bounds(id).unwrap();
+            assert!(
+                same_row(black.center().y, bounds.center().y),
+                "en-US {w}x{h}: stage-tools must stay intact on one row: black={black:?} {id}={bounds:?}"
+            );
+            assert!(bounds.left() >= px(0.) && bounds.right() <= px(w));
+        }
+    }
+
+    // 3. Collapsed Ready drawing-tools menu selects Pen, marks active indicator without
+    //    width shift, and compact clear-return-position clears the anchor cleanly.
+    cx.test_window(presenter)
+        .simulate_resize(size(px(1280.), px(800.)));
+    redraw(presenter, cx);
+    let group_before = {
+        let mut visual = gpui::VisualTestContext::from_window(presenter, cx);
+        assert!(visual.debug_bounds("drawing-tools-chevron-closed").is_some());
+        assert!(visual.debug_bounds("drawing-tools-selected").is_none());
+        visual.debug_bounds("tool-group").unwrap().size
+    };
+    click_control(presenter, "drawing-tools", cx);
+    redraw(presenter, cx);
+    {
+        let mut visual = gpui::VisualTestContext::from_window(presenter, cx);
+        assert!(visual.debug_bounds("presenter-utility-menu").is_some());
+        assert!(visual.debug_bounds("drawing-tools-chevron-open").is_some());
+        assert!(visual.debug_bounds("clear-strokes").is_some());
+    }
+    click_control(presenter, "pen", cx);
+    redraw(presenter, cx);
+    shell.read_with(cx, |s, _| {
+        assert_eq!(s.workbench.tool, crate::workbench::Tool::Pen);
+        assert!(s.contextual.is_none());
+    });
+    {
+        let mut visual = gpui::VisualTestContext::from_window(presenter, cx);
+        assert!(visual.debug_bounds("drawing-tools-selected").is_some());
+        assert_eq!(
+            visual.debug_bounds("tool-group").unwrap().size,
+            group_before,
+            "marking active collapsed drawing tool must not shift tool-group width"
+        );
+    }
+    click_control(presenter, "clear-return-position", cx);
+    redraw(presenter, cx);
+    shell.read_with(cx, |s, _| assert!(s.return_target().is_none()));
+    {
+        let mut visual = gpui::VisualTestContext::from_window(presenter, cx);
+        assert!(visual.debug_bounds("return-position-group").is_none());
+    }
+}

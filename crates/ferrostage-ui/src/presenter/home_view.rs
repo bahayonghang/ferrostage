@@ -134,11 +134,12 @@ impl Presenter {
 
     fn recent_parent_labels(&self, window: &Window) -> Vec<String> {
         let viewport_width = f32::from(window.viewport_size().width);
-        let columns = viewport_width >= self.ui_text_size(1000.);
+        let columns = viewport_width >= self.ui_text_size(840.);
+        let wide_columns = viewport_width >= self.ui_text_size(1000.);
         let budget = recent_parent_column_budget(
             viewport_width,
             columns,
-            self.ui_text_size(340.),
+            self.ui_text_size(if wide_columns { 340. } else { 280. }),
             self.ui_text_size(12.),
         );
         let paths: Vec<&str> = self
@@ -157,7 +158,8 @@ impl Presenter {
         window: &Window,
     ) -> Stateful<Div> {
         let l = self.locale;
-        let columns = window.viewport_size().width >= px(self.ui_text_size(1000.));
+        let columns = window.viewport_size().width >= px(self.ui_text_size(840.));
+        let wide_columns = window.viewport_size().width >= px(self.ui_text_size(1000.));
         let compact = window.viewport_size().width < px(self.ui_text_size(700.));
         let utilities = div()
             .id("home-utilities")
@@ -196,11 +198,10 @@ impl Presenter {
                     .child("FerroStage"),
             )
             .child(utilities);
+        let history_width = self.ui_text_size(if wide_columns { 340. } else { 280. });
         let history = self
             .home_history(p, window)
-            .when(columns, |view| {
-                view.w(px(self.ui_text_size(340.))).flex_shrink_0()
-            })
+            .when(columns, |view| view.w(px(history_width)).flex_shrink_0())
             .when(!columns, |view| view.w_full());
         let preview = self
             .home_preview_panel(p, window, columns, has_error)
@@ -312,14 +313,22 @@ impl Presenter {
             .min_w_0()
             .flex()
             .flex_col()
-            .gap(px(theme::SPACE_XL))
+            .gap(px(if columns {
+                theme::SPACE_XL
+            } else {
+                theme::SPACE_LG
+            }))
             .text_size(px(self.ui_text_size(14.)))
             .line_height(px(self.ui_text_size(22.)))
             .child(header)
             .child(
                 div()
                     .flex()
-                    .gap(px(theme::SPACE_XXL))
+                    .gap(px(if wide_columns {
+                        theme::SPACE_XXL
+                    } else {
+                        theme::SPACE_LG
+                    }))
                     .when(!columns, |view| view.flex_col())
                     .child(history)
                     .child(preview),
@@ -378,7 +387,7 @@ impl Presenter {
             let filename = recent_filename(&recent.path);
             let selected = self.data.home_preview.path.as_deref() == Some(path);
             list = list.child(
-                self.activation_target(
+                self.activation_target_with_double_click(
                     format!("recent-{index}"),
                     l.format(
                         "home-preview-select",
@@ -389,6 +398,7 @@ impl Presenter {
                     ),
                     self.data.can_open,
                     Intent::HomePreview(path.into()),
+                    Some(Intent::Import(path.into())),
                     p,
                 )
                 .aria_toggled(selected.into())
@@ -579,6 +589,80 @@ impl Presenter {
                     })),
             );
         }
+        let mut preview_header = div()
+            .id("home-preview-header")
+            .debug_selector(|| "home-preview-header".into())
+            .pb(px(theme::SPACE_SM))
+            .border_b_1()
+            .border_color(hairline)
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .justify_between()
+            .gap(px(theme::SPACE_SM))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(theme::SPACE_XS))
+                    .child(
+                        div()
+                            .text_size(px(self.ui_text_size(12.)))
+                            .line_height(px(self.ui_text_size(18.)))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(rgb(p.muted))
+                            .child(l.text("home-preview-title")),
+                    )
+                    .when_some(selected, |col, path| {
+                        let path_text = path.to_string_lossy().into_owned();
+                        col.child(
+                            div()
+                                .id("home-preview-name")
+                                .debug_selector(|| "home-preview-name".into())
+                                .min_w_0()
+                                .truncate()
+                                .text_size(px(self.ui_text_size(16.)))
+                                .line_height(px(self.ui_text_size(22.)))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(rgb(p.ink))
+                                .tooltip(self.text_tooltip(path_text.clone(), p))
+                                .child(recent_filename(&path_text)),
+                        )
+                    }),
+            );
+        if let Some(path) = selected {
+            preview_header = preview_header.child(
+                div()
+                    .id("home-preview-actions")
+                    .debug_selector(|| "home-preview-actions".into())
+                    .flex_shrink_0()
+                    .max_w_full()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(theme::SPACE_SM))
+                    .child(self.button(
+                        "home-open-selected".into(),
+                        l.text("home-open-selected").into(),
+                        self.data.can_open,
+                        true,
+                        Intent::Import(path.clone()),
+                        p,
+                    ))
+                    .when(preview.error.is_some() || cache_error, |view| {
+                        view.child(self.button(
+                            "home-preview-retry".into(),
+                            l.text("home-preview-retry").into(),
+                            self.data.can_open,
+                            false,
+                            Intent::HomePreview(path.clone()),
+                            p,
+                        ))
+                    }),
+            );
+        }
         self.material
             .panel(p)
             .id("home-preview")
@@ -588,73 +672,23 @@ impl Presenter {
             .flex()
             .flex_col()
             .gap(px(theme::SPACE_MD))
-            .child(
-                div()
-                    .pb(px(theme::SPACE_SM))
-                    .border_b_1()
-                    .border_color(hairline)
-                    .text_size(px(self.ui_text_size(12.)))
-                    .line_height(px(self.ui_text_size(18.)))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(rgb(p.muted))
-                    .child(l.text("home-preview-title")),
-            )
+            .child(preview_header)
             .child(picture)
             .when_some(selected, |view, path| {
                 let path_text = path.to_string_lossy().into_owned();
                 view.child(
                     div()
+                        .id("home-preview-path")
+                        .debug_selector(|| "home-preview-path".into())
                         .pt(px(theme::SPACE_SM))
                         .border_t_1()
                         .border_color(hairline)
-                        .flex()
-                        .flex_col()
-                        .gap(px(theme::SPACE_XS))
-                        .child(
-                            div()
-                                .text_size(px(self.ui_text_size(16.)))
-                                .line_height(px(self.ui_text_size(24.)))
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .text_color(rgb(p.ink))
-                                .whitespace_normal()
-                                .child(recent_filename(&path_text)),
-                        )
-                        .child(
-                            div()
-                                .id("home-preview-path")
-                                .debug_selector(|| "home-preview-path".into())
-                                .max_w_full()
-                                .whitespace_normal()
-                                .text_size(px(self.ui_text_size(12.)))
-                                .line_height(px(self.ui_text_size(18.)))
-                                .text_color(rgb(p.muted))
-                                .child(path_text),
-                        )
-                        .child(
-                            div()
-                                .pt(px(theme::SPACE_SM))
-                                .flex()
-                                .flex_wrap()
-                                .gap(px(theme::SPACE_SM))
-                                .child(self.button(
-                                    "home-open-selected".into(),
-                                    l.text("home-open-selected").into(),
-                                    self.data.can_open,
-                                    true,
-                                    Intent::Import(path.clone()),
-                                    p,
-                                ))
-                                .when(preview.error.is_some() || cache_error, |view| {
-                                    view.child(self.button(
-                                        "home-preview-retry".into(),
-                                        l.text("home-preview-retry").into(),
-                                        self.data.can_open,
-                                        false,
-                                        Intent::HomePreview(path.clone()),
-                                        p,
-                                    ))
-                                }),
-                        ),
+                        .max_w_full()
+                        .whitespace_normal()
+                        .text_size(px(self.ui_text_size(12.)))
+                        .line_height(px(self.ui_text_size(18.)))
+                        .text_color(rgb(p.muted))
+                        .child(path_text),
                 )
             })
     }

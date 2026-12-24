@@ -1098,6 +1098,124 @@ impl Presenter {
         split.into_any_element()
     }
 
+    /// Conservative single-row width estimate for bottom-bar controls, weighing
+    /// full-width CJK glyphs and ASCII glyphs separately so DirectWrite Chinese
+    /// labels never wrap into orphan rows when headless test glyphs would fit.
+    fn estimate_label_px(text: &str, font_px: f32) -> f32 {
+        text.chars()
+            .map(|ch| {
+                if ch.is_ascii() {
+                    font_px * 0.62
+                } else {
+                    font_px * 1.02
+                }
+            })
+            .sum()
+    }
+
+    fn bottom_bar_layout(
+        &self,
+        viewport_width: f32,
+        presenting: bool,
+        resumable: bool,
+        has_steps: bool,
+    ) -> (bool, bool) {
+        if presenting {
+            return (true, viewport_width < self.ui_text_size(1000.));
+        }
+        if !has_steps {
+            return (false, viewport_width < self.ui_text_size(1000.));
+        }
+        let l = self.locale;
+        let btn_font = self.data.typography.size(14.);
+        let focus_x = (theme::FOCUS_WIDTH + theme::FOCUS_GAP) * 2.0;
+        let start_w = if resumable {
+            self.data.typography.size(theme::SESSION_WIDTH)
+                + self.data.typography.size(theme::RESTART_WIDTH)
+                + 12.0
+        } else {
+            let label = l.text(if self.data.busy { "preparing" } else { "start" });
+            self.data.typography.size(theme::START_WIDTH).max(
+                Self::estimate_label_px(label, btn_font)
+                    + theme::SESSION_ICON
+                    + theme::SPACE_SM
+                    + theme::SPACE_LG * 2.0,
+            ) + focus_x
+        };
+        let mode_label = l.text(super::start_mode::label(self.data.start_mode));
+        let mode_w =
+            Self::estimate_label_px(mode_label, btn_font) + theme::SPACE_MD * 2.0 + 20.0 + focus_x;
+        let digits = self.data.workbench.progress_pages.1.to_string().len() as f32;
+        let total_suffix = format!("/ {}", self.data.workbench.progress_pages.1);
+        let progress_w = digits * self.ui_text_size(18.)
+            + Self::estimate_label_px(&total_suffix, btn_font)
+            + Self::estimate_label_px(&self.data.workbench.progress_step, btn_font)
+            + theme::SPACE_MD * 2.0
+            + 36.0
+            + focus_x;
+        let nav_w = Self::estimate_label_px(l.text("wb-previous"), btn_font)
+            + Self::estimate_label_px(l.text("wb-next"), btn_font)
+            + (theme::SPACE_MD * 2.0 + focus_x) * 2.0
+            + progress_w
+            + theme::SPACE_XS * 2.0;
+        let return_w = self
+            .data
+            .workbench
+            .return_label
+            .as_deref()
+            .map_or(0.0, |label| {
+                Self::estimate_label_px(label, btn_font)
+                    + theme::SPACE_MD * 2.0
+                    + focus_x
+                    + 1.0
+                    + self.ui_text_size(36.)
+                    + focus_x
+                    + 2.0
+                    + theme::SPACE_XS
+            });
+        let timed_w = if self.data.workbench.timed {
+            let label = l.text(if self.data.workbench.autoplay_paused {
+                "wb-auto-resume"
+            } else {
+                "wb-auto-pause"
+            });
+            Self::estimate_label_px(label, btn_font)
+                + 16.0
+                + theme::SPACE_MD * 2.0
+                + focus_x
+                + theme::SPACE_MD
+        } else {
+            0.0
+        };
+        let blank_w = Self::estimate_label_px(l.text("wb-black"), btn_font)
+            + Self::estimate_label_px(l.text("wb-white"), btn_font)
+            + (20.0 + theme::SPACE_SM + theme::SPACE_MD * 2.0 + focus_x) * 2.0
+            + 2.0;
+        let expanded_tools_w = ["wb-laser", "wb-pen", "wb-highlighter", "wb-eraser"]
+            .into_iter()
+            .map(|key| Self::estimate_label_px(l.text(key), btn_font))
+            .sum::<f32>()
+            + (8.0 + theme::SPACE_SM + theme::SPACE_MD * 2.0 + focus_x) * 4.0
+            + 2.0
+            + theme::SPACE_XS
+            + Self::estimate_label_px(l.text("wb-clear"), btn_font)
+            + theme::SPACE_LG * 2.0
+            + focus_x;
+        let collapsed_tools_w = Self::estimate_label_px(l.text("wb-laser"), btn_font)
+            + Self::estimate_label_px(l.text("wb-drawing-tools"), btn_font)
+            + (8.0 + theme::SPACE_SM + theme::SPACE_MD * 2.0 + focus_x) * 2.0
+            + 20.0
+            + 2.0;
+        let chrome_and_gaps =
+            20.0 + 24.0 + 2.0 + theme::SPACE_MD * 2.0 + theme::SPACE_XS * 2.0 + 16.0;
+        let shared = start_w + mode_w + nav_w + return_w + timed_w + blank_w + chrome_and_gaps;
+        let collapse_tools =
+            self.data.utility_menu == Some(true) || viewport_width < shared + expanded_tools_w;
+        let compact =
+            collapse_tools && viewport_width < shared + collapsed_tools_w + self.ui_text_size(64.);
+        (collapse_tools, compact)
+    }
+
     pub(super) fn tools_panel(&self, p: Palette, window: &Window) -> gpui::AnyElement {
         let presenting = self.data.stage == SessionStage::Presenting;
         let has_steps = !self.data.workbench.steps.is_empty();
@@ -1107,6 +1225,9 @@ impl Presenter {
             .resumable
             .clone()
             .filter(|_| !presenting);
+        let viewport_width = f32::from(window.viewport_size().width);
+        let (collapse_tools, compact_bar) =
+            self.bottom_bar_layout(viewport_width, presenting, resumable.is_some(), has_steps);
         let face_min_h = self.bottom_bar_face_height(resumable.is_some(), has_steps);
         let bar_button = |id: &str, label: String, enabled: bool, primary: bool, intent: Intent| {
             self.button_with_options(
@@ -1116,6 +1237,7 @@ impl Presenter {
                     enabled,
                     primary,
                     min_h: face_min_h,
+                    compact: compact_bar,
                 },
                 intent,
                 p,
@@ -1178,115 +1300,192 @@ impl Presenter {
             );
         }
         if has_steps {
-            navigation = navigation.child(bar_button(
-                "previous",
-                self.locale.text("wb-previous").into(),
-                true,
-                false,
-                Intent::Previous,
-            ));
             let detail = self.data.workbench.progress.clone();
             let hover_bg = self.material.control_hover_bg(p);
             let pressed_bg = self.material.control_pressed_bg(p);
-            navigation = navigation.child(
-                self.activation_target(
-                    "workbench-progress".into(),
-                    self.locale
-                        .format("wb-jump-detail", &[("progress", detail.clone())]),
+            let progress_pad = if compact_bar {
+                theme::SPACE_SM
+            } else {
+                theme::SPACE_MD
+            };
+            let progress_gap = if compact_bar {
+                theme::SPACE_XS
+            } else {
+                theme::SPACE_SM
+            };
+            let page_nav = div()
+                .id("page-navigation")
+                .debug_selector(|| "page-navigation".into())
+                .flex()
+                .items_center()
+                .flex_shrink_0()
+                .gap(px(theme::SPACE_XS))
+                .child(bar_button(
+                    "previous",
+                    self.locale.text("wb-previous").into(),
                     true,
-                    Intent::Jump,
-                    p,
-                )
-                .track_focus(
-                    &self
-                        .progress_focus
-                        .clone()
-                        .tab_stop(self.data.browser.is_none()),
-                )
-                .when(!self.progress_focus.is_focused(window), |view| {
-                    view.tooltip(self.text_tooltip(detail.clone(), p))
-                })
+                    false,
+                    Intent::Previous,
+                ))
                 .child(
-                    div()
-                        .id("workbench-progress-face")
-                        .debug_selector(|| "workbench-progress-face".into())
-                        .min_h(px(face_min_h))
-                        .px(px(theme::SPACE_MD))
-                        .py(px(theme::SPACE_XS))
-                        .flex()
-                        .items_center()
-                        .gap(px(theme::SPACE_SM))
-                        .relative()
-                        .rounded(px(theme::CONTROL_RADIUS))
-                        .bg(self.material.control_bg(p))
-                        .text_size(px(self.data.typography.size(14.)))
-                        .text_color(rgb(p.body))
-                        .hover(move |style| style.bg(hover_bg))
-                        .active(move |style| style.bg(pressed_bg).top(px(1.)))
-                        .child(
-                            div()
-                                .id("progress-current")
-                                .debug_selector(|| "progress-current".into())
-                                .font(self.data.typography.numeric_font())
-                                .text_size(px(self.ui_text_size(26.)))
-                                .line_height(px(self.ui_text_size(32.)))
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .text_color(rgb(p.accent_text))
-                                .min_w(px(self.ui_text_size(
-                                    self.data.workbench.progress_pages.1.to_string().len() as f32
-                                        * 18.,
-                                )))
-                                .text_right()
-                                .child(self.data.workbench.progress_pages.0.to_string()),
-                        )
-                        .child(
-                            div()
-                                .font(self.data.typography.numeric_font())
-                                .text_color(rgb(p.muted))
-                                .child(format!("/ {}", self.data.workbench.progress_pages.1)),
-                        )
-                        .when(!self.data.workbench.progress_step.is_empty(), |view| {
-                            view.child(
+                    self.activation_target(
+                        "workbench-progress".into(),
+                        self.locale
+                            .format("wb-jump-detail", &[("progress", detail.clone())]),
+                        true,
+                        Intent::Jump,
+                        p,
+                    )
+                    .track_focus(
+                        &self
+                            .progress_focus
+                            .clone()
+                            .tab_stop(self.data.browser.is_none()),
+                    )
+                    .when(!self.progress_focus.is_focused(window), |view| {
+                        view.tooltip(self.text_tooltip(detail.clone(), p))
+                    })
+                    .child(
+                        div()
+                            .id("workbench-progress-face")
+                            .debug_selector(|| "workbench-progress-face".into())
+                            .min_h(px(face_min_h))
+                            .px(px(progress_pad))
+                            .py(px(theme::SPACE_XS))
+                            .flex()
+                            .items_center()
+                            .gap(px(progress_gap))
+                            .relative()
+                            .rounded(px(theme::CONTROL_RADIUS))
+                            .bg(self.material.control_bg(p))
+                            .text_size(px(self.data.typography.size(14.)))
+                            .text_color(rgb(p.body))
+                            .hover(move |style| style.bg(hover_bg))
+                            .active(move |style| style.bg(pressed_bg).top(px(1.)))
+                            .child(
                                 div()
-                                    .text_color(rgb(p.muted))
-                                    .child(self.data.workbench.progress_step.clone()),
+                                    .id("progress-current")
+                                    .debug_selector(|| "progress-current".into())
+                                    .font(self.data.typography.numeric_font())
+                                    .text_size(px(self.ui_text_size(26.)))
+                                    .line_height(px(self.ui_text_size(32.)))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(rgb(p.accent_text))
+                                    .min_w(px(self.ui_text_size(
+                                        self.data.workbench.progress_pages.1.to_string().len()
+                                            as f32
+                                            * 18.,
+                                    )))
+                                    .text_right()
+                                    .child(self.data.workbench.progress_pages.0.to_string()),
                             )
-                        })
-                        .child(Self::chevron(false, p.muted, "progress-chevron".into())),
-                ),
-            );
-            navigation = navigation.child(bar_button(
-                "next",
-                self.locale.text("wb-next").into(),
-                true,
-                false,
-                Intent::Next,
-            ));
+                            .child(
+                                div()
+                                    .font(self.data.typography.numeric_font())
+                                    .text_color(rgb(p.muted))
+                                    .child(format!("/ {}", self.data.workbench.progress_pages.1)),
+                            )
+                            .when(!self.data.workbench.progress_step.is_empty(), |view| {
+                                view.child(
+                                    div()
+                                        .text_color(rgb(p.muted))
+                                        .child(self.data.workbench.progress_step.clone()),
+                                )
+                            })
+                            .child(Self::chevron(false, p.muted, "progress-chevron".into())),
+                    ),
+                )
+                .child(bar_button(
+                    "next",
+                    self.locale.text("wb-next").into(),
+                    true,
+                    false,
+                    Intent::Next,
+                ));
+            navigation = navigation.child(page_nav);
         }
         if let Some(label) = &self.data.workbench.return_label {
-            navigation = navigation
+            let enabled = !self.data.busy;
+            let clear_label = self.locale.text("wb-return-clear").to_string();
+            let clear_style = p.button(
+                theme::ButtonKind::Segment,
+                enabled,
+                false,
+                self.material.is_glass(),
+            );
+            let return_group = div()
+                .id("return-position-group")
+                .debug_selector(|| "return-position-group".into())
+                .flex()
+                .items_center()
+                .flex_shrink_0()
+                .rounded(px(theme::PANEL_RADIUS))
+                .bg(self.material.control_bg(p))
+                .border_1()
+                .border_color(self.material.hairline_color(p))
                 .child(bar_button(
                     "return-position",
                     label.clone(),
-                    !self.data.busy,
+                    enabled,
                     false,
                     Intent::ReturnPosition,
                 ))
-                .child(bar_button(
-                    "clear-return-position",
-                    self.locale.text("wb-return-clear").into(),
-                    !self.data.busy,
-                    false,
-                    Intent::ClearReturnPosition,
-                ));
+                .child(
+                    div()
+                        .w(px(1.))
+                        .h(px(18.))
+                        .flex_shrink_0()
+                        .bg(self.material.hairline_color(p)),
+                )
+                .child(
+                    self.activation_target(
+                        "clear-return-position".into(),
+                        clear_label.clone(),
+                        enabled,
+                        Intent::ClearReturnPosition,
+                        p,
+                    )
+                    .tooltip(self.text_tooltip(clear_label, p))
+                    .rounded(px(clear_style.radius + theme::FOCUS_GAP))
+                    .child(
+                        div()
+                            .id("clear-return-position-face")
+                            .debug_selector(|| "clear-return-position-face".into())
+                            .min_h(px(face_min_h))
+                            .min_w(px(self.ui_text_size(36.)))
+                            .px(px(theme::SPACE_SM))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .relative()
+                            .rounded(px(clear_style.radius))
+                            .text_size(px(self.data.typography.size(16.)))
+                            .font_weight(gpui::FontWeight::NORMAL)
+                            .text_color(rgb(clear_style.ink))
+                            .when(enabled, |view| {
+                                view.hover(move |state| state.bg(clear_style.hover.color()))
+                                    .active(move |state| {
+                                        state.bg(clear_style.pressed.color()).top(px(1.))
+                                    })
+                            })
+                            .child("×"),
+                    ),
+                );
+            navigation = navigation.child(return_group);
         }
+        let strip_gap_x = if compact_bar {
+            theme::SPACE_SM
+        } else {
+            theme::SPACE_MD
+        };
         let mut strip = div()
             .id("workbench-controls")
             .debug_selector(|| "workbench-controls".into())
             .flex()
             .items_center()
             .flex_wrap()
-            .gap(px(theme::SPACE_MD))
+            .gap_x(px(strip_gap_x))
+            .gap_y(px(theme::SPACE_XS))
             .child(navigation)
             .when(self.data.workbench.timed, |view| {
                 view.child(bar_button(
@@ -1307,7 +1506,8 @@ impl Presenter {
             let mut blanking = self
                 .segmented(p)
                 .id("blanking-group")
-                .debug_selector(|| "blanking-group".into());
+                .debug_selector(|| "blanking-group".into())
+                .flex_shrink_0();
             for (id, label, intent) in [
                 ("black", "wb-black", Intent::Black),
                 ("white", "wb-white", Intent::White),
@@ -1323,14 +1523,15 @@ impl Presenter {
             let mut tools = self
                 .segmented(p)
                 .id("tool-group")
-                .debug_selector(|| "tool-group".into());
+                .debug_selector(|| "tool-group".into())
+                .flex_shrink_0();
             for (id, label, tool) in [
                 ("laser", "wb-laser", Tool::Laser),
                 ("pen", "wb-pen", Tool::Pen),
                 ("highlighter", "wb-highlighter", Tool::Highlighter),
                 ("eraser", "wb-eraser", Tool::Eraser),
             ] {
-                if presenting && tool != Tool::Laser {
+                if collapse_tools && tool != Tool::Laser {
                     continue;
                 }
                 tools = tools.child(bar_button(
@@ -1341,30 +1542,49 @@ impl Presenter {
                     Intent::Tool(tool),
                 ));
             }
-            if presenting {
+            if collapse_tools {
+                let drawing_active = matches!(
+                    self.data.workbench.tool,
+                    Tool::Pen | Tool::Highlighter | Tool::Eraser
+                );
                 tools = tools.child(bar_button(
                     "drawing-tools",
                     self.locale.text("wb-drawing-tools").into(),
                     !self.data.busy,
-                    false,
+                    drawing_active,
                     Intent::PresenterMenu(true),
                 ));
             }
-            let secondary = div()
+            let stage_tools = div()
+                .id("stage-tools")
+                .debug_selector(|| "stage-tools".into())
                 .flex()
                 .items_center()
                 .flex_wrap()
-                .gap(px(theme::SPACE_XS))
-                .when(!presenting, |view| {
-                    view.child(bar_button(
-                        "clear-strokes",
-                        self.locale.text("wb-clear").into(),
-                        true,
-                        false,
-                        Intent::Core(Command::ClearStrokes),
-                    ))
+                .gap_x(px(strip_gap_x))
+                .gap_y(px(theme::SPACE_XS))
+                .child(blanking)
+                .child(if collapse_tools {
+                    tools.into_any_element()
+                } else {
+                    div()
+                        .id("annotation-group")
+                        .debug_selector(|| "annotation-group".into())
+                        .flex()
+                        .items_center()
+                        .flex_shrink_0()
+                        .gap(px(theme::SPACE_XS))
+                        .child(tools)
+                        .child(bar_button(
+                            "clear-strokes",
+                            self.locale.text("wb-clear").into(),
+                            true,
+                            false,
+                            Intent::Core(Command::ClearStrokes),
+                        ))
+                        .into_any_element()
                 });
-            strip = strip.child(blanking).child(tools).child(secondary);
+            strip = strip.child(stage_tools);
         }
         self.material
             .panel(p)
@@ -2641,5 +2861,20 @@ impl Presenter {
             clock: data.clock.is_some(),
             debug: data.debug.is_some(),
         }
+    }
+}
+
+#[cfg(test)]
+mod bottom_bar_budget_tests {
+    use super::Presenter;
+
+    #[test]
+    fn label_width_estimator_weights_cjk_above_ascii() {
+        let ascii = Presenter::estimate_label_px("Return", 14.0);
+        let cjk = Presenter::estimate_label_px("返回第页工具", 14.0);
+        assert!(
+            cjk > ascii * 1.5,
+            "6 CJK chars ({cjk}) must weigh much more than 6 ASCII chars ({ascii})"
+        );
     }
 }

@@ -157,6 +157,9 @@ fn browser_modes_translate_targets_reject_notes_and_retire_queued_events(cx: &mu
 #[gpui::test]
 fn remaining_tools_toggle_off_and_finish_live_gestures(cx: &mut TestAppContext) {
     let (shell, handle) = workbench_fixture(cx);
+    cx.test_window(handle)
+        .simulate_resize(size(px(1600.), px(900.)));
+    redraw(handle, cx);
     let mut visual = gpui::VisualTestContext::from_window(handle, cx);
     assert!(visual.debug_bounds("navigate").is_none());
     for control in ["laser", "pen", "highlighter", "eraser"] {

@@ -7634,6 +7634,9 @@ mod tests {
     #[gpui::test]
     fn workbench_controls_jump_directly_and_keep_note_pages_private(cx: &mut TestAppContext) {
         let (shell, handle) = workbench_fixture(cx);
+        cx.test_window(handle)
+            .simulate_resize(size(px(1600.), px(900.)));
+        redraw(handle, cx);
         let mut visual = gpui::VisualTestContext::from_window(handle, cx);
         let progress = visual.debug_bounds("workbench-progress").unwrap();
         let previous = visual.debug_bounds("previous").unwrap();
@@ -8098,6 +8101,9 @@ mod tests {
                     for (width, height) in [
                         (1440., 900.),
                         (1100., 760.),
+                        (960., 680.),
+                        (840., 640.),
+                        (839., 600.),
                         (799., 600.),
                         (800., 600.),
                         (599., 600.),
@@ -8132,8 +8138,11 @@ mod tests {
                                     column.origin.x >= px(32.) && column.right() <= px(width - 32.)
                                 );
                             }
+                        } else if width >= 840. {
+                            assert!(history.right() + px(16.) <= preview.left());
+                            assert_eq!(history.top(), preview.top());
                         } else {
-                            assert!(preview.top() >= history.bottom() + px(32.));
+                            assert!(preview.top() >= history.bottom() + px(16.));
                             assert_eq!(history.left(), column.left());
                             assert_eq!(preview.left(), column.left());
                         }
@@ -8151,8 +8160,9 @@ mod tests {
                             image.top() >= preview.top() + px(16.)
                                 && image.bottom() <= preview.bottom() - px(16.)
                         );
-                        assert!(preparation.top() >= preview.bottom() + px(24.));
-                        assert!(preparation.top() >= history.bottom() + px(24.));
+                        let section_gap = if width >= 840. { px(24.) } else { px(16.) };
+                        assert!(preparation.top() >= preview.bottom() + section_gap);
+                        assert!(preparation.top() >= history.bottom() + section_gap);
                         assert!(
                             preparation.left() >= column.left()
                                 && preparation.right() <= column.right()
@@ -8275,8 +8285,8 @@ mod tests {
                 let preparation = visual.debug_bounds("home-preparation").unwrap();
                 let warning = visual.debug_bounds("shell-warning-0").unwrap();
                 assert!(column.origin.x >= px(16.) && column.right() <= px(320. - 16.));
-                assert!(preview.top() >= history.bottom() + px(32.));
-                assert!(preparation.top() >= preview.bottom() + px(24.));
+                assert!(preview.top() >= history.bottom() + px(16.));
+                assert!(preparation.top() >= preview.bottom() + px(16.));
                 assert!(history.right() <= column.right());
                 assert!(preview.right() <= column.right());
                 assert!(preparation.right() <= column.right());

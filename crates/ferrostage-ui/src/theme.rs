@@ -36,6 +36,8 @@ pub const SPACING: f32 = SPACE_LG;
 
 pub const SESSION_CONTROL: f32 = CONTROL;
 pub const SESSION_ICON: f32 = 20.;
+/// Minimum single-line Start button width at default text size.
+pub const START_WIDTH: f32 = 136.;
 pub const SESSION_WIDTH: f32 = 208.;
 /// Minimum Restart segment width beside Resume at default text size.
 pub const RESTART_WIDTH: f32 = 144.;

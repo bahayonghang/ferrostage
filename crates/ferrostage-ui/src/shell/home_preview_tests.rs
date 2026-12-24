@@ -527,3 +527,127 @@ fn home_brand_stays_visible_with_selector_and_single_primary_cta(cx: &mut TestAp
         assert!(s.home_preview.path.is_some());
     });
 }
+
+#[gpui::test]
+fn home_small_window_keeps_open_selected_visible_and_supports_double_click_open(
+    cx: &mut TestAppContext,
+) {
+    let save_fixture = SaveFixture::new();
+    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/pdf/raster.pdf");
+    let (shell, handle) = input_presenter(cx);
+    shell.update(cx, |s, cx| {
+        s.store = save_fixture.store();
+        s.renderer = Ok(RenderHandle::with_backend(
+            || {
+                Box::new(HomePreviewBackend {
+                    loaded: None,
+                    removals: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+                })
+            },
+            ferrostage_render::CacheBudgets::default(),
+        )
+        .unwrap());
+        s.settings.settings.general.recent_files = vec![
+            fixture.to_string_lossy().into_owned(),
+            r"D:\Talks\notes.pdf".into(),
+            r"D:\Archive\deck.pdf".into(),
+        ];
+        s.poll_home_preview(cx);
+        cx.notify();
+    });
+    settle_home_preview(&shell, cx);
+
+    for language in ["zh-CN", "en-US"] {
+        shell.update(cx, |s, cx| {
+            s.locale = crate::locale::Locale::new(language);
+            cx.notify();
+        });
+
+        // 1. Half-screen small window (960x680) stays 2-column with primary CTA visible above the fold.
+        cx.simulate_window_resize(handle, size(px(960.), px(680.)));
+        redraw(handle, cx);
+        {
+            let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+            let history = visual.debug_bounds("home-history").unwrap();
+            let preview = visual.debug_bounds("home-preview").unwrap();
+            let header = visual.debug_bounds("home-preview-header").unwrap();
+            let open = visual.debug_bounds("home-open-selected").unwrap();
+            let image = visual.debug_bounds("home-preview-image").unwrap();
+            assert_eq!(history.top(), preview.top());
+            assert!(history.right() + px(16.) <= preview.left());
+            assert!(
+                open.top() >= header.top() && open.bottom() <= header.bottom(),
+                "{language} 960x680: open CTA must sit inside preview header: open={open:?} header={header:?}"
+            );
+            assert!(
+                open.bottom() <= image.top(),
+                "{language} 960x680: open CTA must sit above thumbnail: open={open:?} image={image:?}"
+            );
+            assert!(
+                open.top() >= px(0.) && open.bottom() <= px(680.),
+                "{language} 960x680: open CTA must be visible without scrolling: {open:?}"
+            );
+            assert!(visual.debug_bounds("home-scroll-indicator").is_some());
+        }
+
+        // 2. Stacked small window (800x600) keeps primary CTA visible above the fold without scrolling.
+        cx.simulate_window_resize(handle, size(px(800.), px(600.)));
+        redraw(handle, cx);
+        {
+            let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+            let history = visual.debug_bounds("home-history").unwrap();
+            let preview = visual.debug_bounds("home-preview").unwrap();
+            let open = visual.debug_bounds("home-open-selected").unwrap();
+            let image = visual.debug_bounds("home-preview-image").unwrap();
+            assert!(preview.top() >= history.bottom() + px(16.));
+            assert!(open.bottom() <= image.top());
+            assert!(
+                open.top() >= px(0.) && open.bottom() <= px(600.),
+                "{language} 800x600: stacked open CTA must stay visible without scrolling: {open:?}"
+            );
+        }
+    }
+
+    // 3. Single click previews only; left double-click on recent-0 imports directly.
+    click_control(handle, "recent-1", cx);
+    settle_home_preview(&shell, cx);
+    shell.read_with(cx, |s, _| {
+        assert_eq!(s.state.stage(), SessionStage::Idle);
+        assert_eq!(
+            s.home_preview.path.as_deref(),
+            Some(std::path::Path::new(r"D:\Talks\notes.pdf"))
+        );
+    });
+    redraw(handle, cx);
+    let target = {
+        let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+        visual.debug_bounds("recent-0").unwrap().center()
+    };
+    {
+        let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+        visual.simulate_event(gpui::MouseDownEvent {
+            button: gpui::MouseButton::Left,
+            position: target,
+            modifiers: gpui::Modifiers::default(),
+            click_count: 2,
+            first_mouse: false,
+        });
+        visual.simulate_event(gpui::MouseUpEvent {
+            button: gpui::MouseButton::Left,
+            position: target,
+            modifiers: gpui::Modifiers::default(),
+            click_count: 2,
+        });
+    }
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while shell.read_with(cx, |s, _| s.state.stage() == SessionStage::Idle) {
+        cx.run_until_parked();
+        shell.update(cx, |s, cx| s.poll_import(cx));
+        assert!(Instant::now() < deadline, "double-click import did not finish");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    shell.read_with(cx, |s, _| {
+        assert_eq!(s.state.stage(), SessionStage::Ready);
+        assert_eq!(s.path.as_ref(), Some(&fixture));
+    });
+}

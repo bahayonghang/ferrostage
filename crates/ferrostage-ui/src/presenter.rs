@@ -309,6 +309,8 @@ pub(crate) fn button_kind(intent: &Intent, primary: bool, menu_row: bool) -> the
             | Intent::BrowserMode { .. }
             | Intent::BrowserView { .. }
             | Intent::PresenterMenu(true)
+            | Intent::ReturnPosition
+            | Intent::ClearReturnPosition
     );
     match intent {
         _ if segment => theme::ButtonKind::Segment,
@@ -357,6 +359,7 @@ pub(super) struct ButtonOptions {
     pub enabled: bool,
     pub primary: bool,
     pub min_h: f32,
+    pub compact: bool,
 }
 
 impl Presenter {
@@ -720,6 +723,7 @@ impl Presenter {
                 enabled,
                 primary,
                 min_h: theme::CONTROL,
+                compact: false,
             },
             intent,
             palette,
@@ -738,6 +742,7 @@ impl Presenter {
             enabled,
             primary,
             min_h,
+            compact,
         } = options;
         let session = matches!(&intent, Intent::Start | Intent::Stop);
         let stop = matches!(&intent, Intent::Stop);
@@ -751,6 +756,7 @@ impl Presenter {
         let chevron = match &intent {
             Intent::StartModeMenu => Some(self.data.start_menu),
             Intent::Document => Some(self.data.layout_menu.is_some()),
+            Intent::PresenterMenu(true) => Some(self.data.utility_menu == Some(true)),
             _ => None,
         };
         let preference_control = matches!(
@@ -781,7 +787,7 @@ impl Presenter {
             Intent::White => {
                 self.data.workbench.overlay.blank_mode == Some(ferrostage_core::BlankMode::White)
             }
-            Intent::Tool(_) => primary,
+            Intent::Tool(_) | Intent::PresenterMenu(true) => primary,
             _ if preference_control => primary,
             _ => false,
         };
@@ -794,6 +800,7 @@ impl Presenter {
                 }
                 Intent::ToggleAutoplay
                 | Intent::Tool(_)
+                | Intent::PresenterMenu(true)
                 | Intent::CropLayout { .. }
                 | Intent::GridDensity { .. }
                 | Intent::BrowserMode { .. }
@@ -801,11 +808,17 @@ impl Presenter {
                 | Intent::ToggleFontPicker => true,
                 _ => false,
             };
-        let toggle = indicator_slot || blank.is_some();
+        let toggle =
+            (indicator_slot && !matches!(&intent, Intent::PresenterMenu(_))) || blank.is_some();
         // Header, timer and menu-row actions rest on their surface without a fill.
         let quiet_face = quiet_header || menu_row;
         let quiet = quiet_face && !selected;
         let style = palette.button(kind, enabled, selected, self.material.is_glass());
+        let text_ink = if matches!(&intent, Intent::ReturnPosition) && enabled {
+            palette.accent_text
+        } else {
+            style.ink
+        };
         let indicator = style.indicator.filter(|_| selected);
         let selected_id = id.clone();
         let face_id = format!("{id}-face");
@@ -815,14 +828,19 @@ impl Presenter {
         } else {
             theme::Tint::TRANSPARENT.color()
         };
-        let horizontal_pad = if quiet_face {
+        let horizontal_pad = if quiet_face || (compact && !session) {
             theme::SPACE_SM
         } else if session && !stop {
-            theme::SPACE_LG
+            if compact {
+                theme::SPACE_MD
+            } else {
+                theme::SPACE_LG
+            }
         } else if session
             || matches!(
                 kind,
                 theme::ButtonKind::Navigation
+                    | theme::ButtonKind::Segment
                     | theme::ButtonKind::Black
                     | theme::ButtonKind::White
                     | theme::ButtonKind::Tool
@@ -831,6 +849,11 @@ impl Presenter {
             theme::SPACE_MD
         } else {
             theme::SPACE_LG
+        };
+        let inner_gap = if compact {
+            theme::SPACE_XS
+        } else {
+            theme::SPACE_SM
         };
         self.activation_target(id.clone(), label.clone(), enabled, intent, palette)
             .when(toggle, |view| {
@@ -850,7 +873,7 @@ impl Presenter {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .gap(px(theme::SPACE_SM))
+                    .gap(px(inner_gap))
                     .relative()
                     .rounded(px(style.radius))
                     .when(is_segmented, |view| {
@@ -859,7 +882,7 @@ impl Presenter {
                     .when(!quiet && style.fill.alpha > 0.0, |view| {
                         view.bg(style.fill.color())
                     })
-                    .text_color(rgb(style.ink))
+                    .text_color(rgb(text_ink))
                     .when(
                         matches!(kind, theme::ButtonKind::Primary | theme::ButtonKind::Stop),
                         |view| view.font_weight(gpui::FontWeight::SEMIBOLD),
@@ -867,7 +890,14 @@ impl Presenter {
                     .min_w_0()
                     .when(
                         session && self.data.stage != SessionStage::Presenting,
-                        |view| view.min_w(px(self.data.typography.size(theme::SESSION_WIDTH))),
+                        |view| {
+                            let start_w = if compact {
+                                theme::START_WIDTH - theme::SPACE_SM
+                            } else {
+                                theme::START_WIDTH
+                            };
+                            view.min_w(px(self.data.typography.size(start_w)))
+                        },
                     )
                     .text_size(px(self.data.typography.size(14.)))
                     .when(session, |view| {
@@ -938,6 +968,18 @@ impl Presenter {
         label: String,
         enabled: bool,
         intent: Intent,
+        palette: Palette,
+    ) -> Stateful<Div> {
+        self.activation_target_with_double_click(id, label, enabled, intent, None, palette)
+    }
+
+    fn activation_target_with_double_click(
+        &self,
+        id: String,
+        label: String,
+        enabled: bool,
+        intent: Intent,
+        double_click: Option<Intent>,
         palette: Palette,
     ) -> Stateful<Div> {
         let target = self.shell.clone();
@@ -1055,9 +1097,19 @@ impl Presenter {
                     .size_full(),
                 )
             })
-            .on_click(move |_, _, cx| {
+            .on_click(move |event, _, cx| {
                 if enabled {
-                    actions::dispatch(&target, click.clone(), cx);
+                    let dispatched = match (event, &double_click) {
+                        (gpui::ClickEvent::Mouse(mouse), Some(open_intent))
+                            if mouse.down.button == gpui::MouseButton::Left
+                                && mouse.up.button == gpui::MouseButton::Left
+                                && mouse.down.click_count >= 2 =>
+                        {
+                            open_intent.clone()
+                        }
+                        _ => click.clone(),
+                    };
+                    actions::dispatch(&target, dispatched, cx);
                 }
             })
             .on_action(move |_: &actions::ActivateButton, _, cx| {
@@ -2011,21 +2063,72 @@ impl Render for Presenter {
         let body = if document_open {
             body.into_any_element()
         } else {
+            let home_scroll = self.home_scroll.clone();
+            let thumb_color = self.material.control_edge_color(p);
             div()
-                .id("presenter-content")
-                .debug_selector(|| "presenter-content".into())
+                .relative()
                 .flex_1()
                 .min_h_0()
                 .min_w_0()
-                .overflow_y_scroll()
-                .track_scroll(&self.home_scroll)
                 .flex()
                 .flex_col()
-                .items_center()
-                .px(px(side_pad))
-                .pt(px(8.))
-                .pb(px(16.))
-                .child(body.flex_shrink_0())
+                .child(
+                    div()
+                        .id("presenter-content")
+                        .debug_selector(|| "presenter-content".into())
+                        .flex_1()
+                        .min_h_0()
+                        .min_w_0()
+                        .overflow_y_scroll()
+                        .track_scroll(&self.home_scroll)
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .px(px(side_pad))
+                        .pt(px(8.))
+                        .pb(px(16.))
+                        .child(body.flex_shrink_0()),
+                )
+                .child(
+                    div()
+                        .id("home-scroll-indicator")
+                        .debug_selector(|| "home-scroll-indicator".into())
+                        .absolute()
+                        .top(px(theme::SPACE_SM))
+                        .bottom(px(theme::SPACE_SM))
+                        .right(px(2.))
+                        .w(px(theme::SPACE_XS))
+                        .child(
+                            gpui::canvas(
+                                |_, _, _| (),
+                                move |bounds, _, window, _| {
+                                    let max_y = f32::from(home_scroll.max_offset().y);
+                                    let viewport_h = f32::from(home_scroll.bounds().size.height);
+                                    if max_y > 1.0 && viewport_h > 1.0 {
+                                        let content_h = viewport_h + max_y;
+                                        let track_h = f32::from(bounds.size.height);
+                                        let thumb_h = (track_h * (viewport_h / content_h))
+                                            .clamp(24.0_f32.min(track_h), track_h);
+                                        let progress = (-f32::from(home_scroll.offset().y) / max_y)
+                                            .clamp(0.0, 1.0);
+                                        let thumb_y = f32::from(bounds.origin.y)
+                                            + (track_h - thumb_h) * progress;
+                                        window.paint_quad(
+                                            gpui::fill(
+                                                gpui::Bounds::new(
+                                                    gpui::point(bounds.origin.x, px(thumb_y)),
+                                                    gpui::size(bounds.size.width, px(thumb_h)),
+                                                ),
+                                                thumb_color,
+                                            )
+                                            .corner_radii(px(theme::PILL_RADIUS)),
+                                        );
+                                    }
+                                },
+                            )
+                            .size_full(),
+                        ),
+                )
                 .into_any_element()
         };
         let content_shell = content_shell
@@ -2110,6 +2213,8 @@ mod tests {
             Intent::EditSetting("general.ui_font_family", String::new()),
             Intent::EditSetting("general.ui_font_size", "16".into()),
             Intent::PresenterMenu(true),
+            Intent::ReturnPosition,
+            Intent::ClearReturnPosition,
             Intent::CropLayout {
                 id: 1,
                 layout: ferrostage_document::NotesLayout::None,

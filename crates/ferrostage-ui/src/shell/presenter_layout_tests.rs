@@ -1068,6 +1068,8 @@ fn segmented_tools_mark_selection_in_a_fixed_slot_without_width_change(
         ("eraser", "eraser-selected", crate::workbench::Tool::Eraser),
     ];
     let (shell, handle) = workbench_fixture(cx);
+    cx.test_window(handle)
+        .simulate_resize(size(px(1600.), px(900.)));
     redraw(handle, cx);
     let mut visual = gpui::VisualTestContext::from_window(handle, cx);
     let group = visual.debug_bounds("tool-group").unwrap();
